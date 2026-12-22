@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page may not send anything anywhere: no network requests, no forms, no outside files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Signup Rescuer</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  h2 { font-size: 20px; margin: 32px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  #drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 32px; text-align: center; cursor: pointer; }
+  #funnel td:nth-child(3) { width: 40%; }
+  #drop.over { border-color: var(--accent); background: var(--soft); }
+  #drop b { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .err { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 14px; }
+  .num { text-align: right; white-space: nowrap; width: 80px; }
+  .bar { height: 14px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+  .callout { background: var(--soft); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
+  .msg { white-space: pre-wrap; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pill { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
+  .hidden { display: none; }
+  ul.plain { padding-left: 20px; margin: 4px 0; }
+  .sample-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .primary { background: var(--accent); color: #fff; border-color: var(--accent); padding: 8px 14px; }
+  .primary:hover { filter: brightness(1.08); }
+
+  /* Phones: tighter spacing, bigger tap targets, and the stuck-users table becomes one card per person. */
+  @media (max-width: 640px) {
+    main { padding: 20px 14px 48px; }
+    h1 { font-size: 24px; }
+    .card { padding: 14px; }
+    #drop { padding: 22px 12px; }
+    button { padding: 10px 14px; min-height: 44px; }
+    th, td { padding: 6px 4px; }
+    .num { width: 52px; }
+    #stuck thead { display: none; }
+    #stuck, #stuck tbody, #stuck tr, #stuck td { display: block; width: 100%; }
+    #stuck tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+    #stuck td { border: 0; padding: 3px 0; }
+    #stuck td:first-child { font-weight: 600; }
+    #stuck td:last-child button { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Signup Rescuer</h1>
+  <p class="sub">Upload a list of users who started signing up. See where they dropped off, and get a rescue message for each stuck user.</p>
+
+  <div class="card">
+    <label id="drop">
+      <input id="file" type="file" accept=".csv,text/csv" hidden>
+      <div><b>Choose a CSV file</b> or drop it here</div>
+      <div class="hint">Needs a <code>name</code> column and a <code>last_step</code> column. Optional: <code>link</code>, <code>do_not_contact</code>.<br>
+      The file is read in this browser tab only. It is not uploaded anywhere.</div>
+      <div class="hint"><b>Use a freshly exported sheet.</b> Anyone who finished a step after the export will still show as stuck.</div>
+    </label>
+    <div class="sample-row">
+      <button id="sample" class="primary" type="button">Try with sample data</button>
+      <span class="hint" style="margin:0">5 made-up people. Nothing real.</span>
+    </div>
+    <p id="error" class="err hidden"></p>
+  </div>
+
+  <section id="results" class="hidden">
+    <h2>Funnel</h2>
+    <div class="card">
+      <p id="fileinfo" class="hint" style="margin-top:0"></p>
+      <table id="funnel"><thead><tr><th>Step</th><th class="num">Reached</th><th></th><th class="num">Lost before</th></tr></thead><tbody></tbody></table>
+      <div id="worst" class="callout"></div>
+    </div>
+
+    <h2>Stuck users and rescue messages</h2>
+    <div class="card">
+      <div class="row-actions">
+        <button id="download">Download as CSV</button>
+        <span class="hint" style="margin:0;align-self:center">This file has customer names. Share it carefully.</span>
+      </div>
+      <p class="hint" style="margin-top:0">Drafts only. Review each message before you send it yourself.</p>
+      <table id="stuck"><thead><tr><th>Name</th><th>Stuck at</th><th>Rescue message</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div id="others"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// Signup steps in order, spelled as in the uploaded sheet. A user is "stuck at" the first step they have not completed.
+const STEPS = ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"];
+
+// How a step a user is stuck at is shown in the stuck-users table and the CSV download.
+// Display only: the sheet's step names, the funnel and the templates still use STEPS.
+const STUCK_LABELS = {
+  "phone verified": "phone verification",
+  "PAN entered":    "PAN entry",
+  "KYC selfie":     "KYC selfie",
+  "bank linked":    "bank linking",
+};
+
+// One short template per step a user can stop at. {hi} is "Hi Name," or "Hi,". {link} is the user's link or [link].
+const TEMPLATES = {
+  "phone verified": "{hi} your account is set up. The next step is verifying your phone number with a one-time code. If you've already done this, please ignore this message. Pick up where you left off: {link}",
+  "PAN entered":    "{hi} your phone is verified. The next step is entering your PAN, so keep your PAN card handy. If you've already done this, please ignore this message. Pick up where you left off: {link}",
+  "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. If you've already done this, please ignore this message. Pick up where you left off: {link}",
+  "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. If you've already done this, please ignore this message. Finish here: {link}",
+};
+
+// Made-up people for the "Try with sample data" button (same as test_signups.csv). Nothing real.
+const SAMPLE_CSV = "name,phone,email,last_step\nAsha,+91 90000 00101,asha@example.com,account created\nSana,+91 90000 00102,sana@example.com,PAN entered\nVikram,+91 90000 00103,vikram@example.com,KYC selfie\nPriya,+91 90000 00104,priya@example.com,KYC selfie\nDev,+91 90000 00105,dev@example.com,done\n";
+
+const $ = (id) => document.getElementById(id);
+const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+const STEP_BY_KEY = Object.fromEntries(STEPS.map((s, i) => [norm(s), i]));
+let lastRows = [];
+
+// Minimal CSV parser: handles quoted fields, commas and newlines inside quotes, and "" escapes.
+// Returns [{cells, num}], where num is the row number as a spreadsheet would show it.
+function parseCSV(text) {
+  const rows = []; let row = []; let field = ""; let q = false; let num = 1;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') q = false;
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
+      row = []; num++;
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
+  return rows;
+}
+
+// "Asha Rao" -> "Asha"; "Rao, Asha" -> "Asha". Stray punctuation is dropped.
+function firstName(name) {
+  const given = name.includes(",") ? name.slice(name.indexOf(",") + 1) : name;
+  return (given.trim().split(/\s+/)[0] || "").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+}
+
+function showError(msg) { $("error").textContent = msg; $("error").classList.remove("hidden"); $("results").classList.add("hidden"); }
+
+function cell(tr, text, cls) { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
+
+function message(step, first, link) {
+  const hi = first ? `Hi ${first},` : "Hi,";
+  return TEMPLATES[step].replace("{hi}", hi).replace("{link}", link || "[link]");
+}
+
+const NOT_A_SHEET = "This file doesn't look like a sheet. Save your signup list as a CSV file (in Excel or Google Sheets: File → Download or Save As → CSV) and upload that.";
+
+function analyse(text, fileName) {
+  $("error").classList.add("hidden");
+  if (!text.trim()) return showError("That file is empty.");
+  // An image, PDF or other non-text file turns into unreadable characters when read as text.
+  const sampleText = text.slice(0, 2000);
+  const junk = (sampleText.match(/[\u0000-\u0008\u000E-\u001F\uFFFD]/g) || []).length;
+  if (junk > 0) return showError(NOT_A_SHEET);
+  const table = parseCSV(text);
+  // A sheet's first row names at least two columns (e.g. name, last_step).
+  if (table[0].cells.filter((c) => c.trim()).length < 2) return showError(NOT_A_SHEET);
+  if (table.length < 2) return showError("That sheet has a header row but no people in it.");
+
+  const header = table[0].cells.map(norm);
+  const col = (name) => header.indexOf(name);
+  const iName = col("name"), iStep = col("last step"), iLink = col("link"), iDnc = col("do not contact");
+  const iPhone = col("phone"), iEmail = col("email");
+  if (iStep < 0) {
+    const found = table[0].cells.map((c) => c.trim()).filter(Boolean).join(", ");
+    return showError(`This sheet has no "last step" column, so I can't tell where anyone stopped. ` +
+      `Its first row has: ${found}. Add a column called last_step with one of these in each row: ${STEPS.join(", ")}.`);
+  }
+
+  const users = [], unreadable = [], dupes = [], noContact = [];
+  const byKey = new Map();
+  for (const { cells: r, num } of table.slice(1)) {
+    const get = (i) => (i >= 0 ? (r[i] || "").trim() : "");
+    const name = get(iName), raw = get(iStep), email = get(iEmail), phone = get(iPhone);
+    const who = `Row ${num} (${name || "no name"})`;
+    const width = r.length - [...r].reverse().findIndex((c) => c.trim() !== "");   // ignore empty cells at the end
+    if (width > header.length || r.length < header.length) {
+      unreadable.push(`Row ${num}: it has ${width > header.length ? width : r.length} columns but the header has ${header.length}, so I left it out rather than guess. A name with a comma in it needs quotes around it.`);
+      continue;
+    }
+    if (!raw) { unreadable.push(`${who}: the last step is blank.`); continue; }
+    const idx = STEP_BY_KEY[norm(raw)];
+    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't a step I know, so I left it out rather than guess.`); continue; }
+
+    // The same person is someone with the same email, or else the same phone, or else (with neither) the same name.
+    const key = email ? "e:" + email.toLowerCase() : phone ? "p:" + phone.replace(/\D/g, "") : name ? "n:" + norm(name) : "row:" + num;
+    const seen = byKey.get(key);
+    if (seen) {
+      seen.rows.push(num);
+      if (seen.idx !== idx) seen.conflict = true;
+      if (!seen.names.has(norm(name))) { seen.names.add(norm(name)); seen.allNames.push(name || "no name"); seen.nameConflict = true; }
+      continue;
+    }
+    const u = {
+      key, name, first: firstName(name), idx, rows: [num], conflict: false, names: new Set([norm(name)]),
+      link: get(iLink), dnc: iDnc >= 0 && ["yes", "true", "1", "y"].includes(norm(r[iDnc])),
+      noContact: (iPhone >= 0 || iEmail >= 0) && !email && !phone,
+    };
+    u.allNames = [name || "no name"];
+    byKey.set(key, u); users.push(u);
+  }
+  // Listed more than once: count once if every listing agrees; if they disagree, leave the person out rather than guess.
+  for (const u of users.filter((x) => x.rows.length > 1)) {
+    const who = `${u.name || "no name"} (rows ${u.rows.join(", ")})`;
+    const shared = u.key.startsWith("e:") ? "the same email" : u.key.startsWith("p:") ? "the same phone number" : "the same name";
+    if (u.nameConflict) {
+      dupes.push(`${u.allNames.join(" and ")} (rows ${u.rows.join(", ")}): different names with ${shared}, so I left them both out and drafted no message. Check which is right, fix the sheet and upload again.`);
+    } else {
+      dupes.push(u.conflict ? `${who}: listed with different last steps, so I left them out rather than guess. Keep one row and upload again.`
+                            : `${who}: same person, counted once.`);
+    }
+  }
+  const valid = users.filter((u) => !u.conflict && !u.nameConflict);
+  users.length = 0; users.push(...valid);
+  for (const u of users) if (u.noContact) noContact.push(`Row ${u.rows[0]} (${u.name || "no name"})`);
+  if (!users.length) {
+    return showError("I couldn't read any of the rows. " + [...unreadable, ...dupes].slice(0, 5).join(" ") +
+      (unreadable.length + dupes.length > 5 ? " …" : ""));
+  }
+
+  // Funnel: a user "reached" every step up to and including their last step.
+  const reached = STEPS.map((_, i) => users.filter((u) => u.idx >= i).length);
+  const lost = reached.map((n, i) => (i === 0 ? 0 : reached[i - 1] - n));
+  const worst = Math.max(...lost);
+  const worstSteps = STEPS.filter((_, i) => lost[i] === worst && worst > 0);
+
+  const problems = unreadable.length + dupes.filter((d) => d.includes("left them")).length;
+  $("fileinfo").textContent = `${fileName} · ${users.length} ${users.length === 1 ? "person" : "people"}` +
+    (problems ? ` · ${problems} row(s) left out, see "Rows I couldn't read" below` : "") +
+    (dupes.length ? ` · someone listed more than once, see below` : "");
+  const fb = $("funnel").querySelector("tbody"); fb.innerHTML = "";
+  STEPS.forEach((s, i) => {
+    const tr = document.createElement("tr");
+    cell(tr, s); cell(tr, reached[i], "num");
+    const bar = document.createElement("div"); bar.className = "bar"; bar.style.width = (reached[i] * 100 / (reached[0] || 1)) + "%";
+    cell(tr, "").appendChild(bar);
+    cell(tr, i === 0 ? "" : lost[i], "num");
+    fb.appendChild(tr);
+  });
+  $("worst").textContent = worstSteps.length
+    ? (worstSteps.length === 1
+        ? `Biggest drop-off: ${worstSteps[0]}. ${worst} of ${users.length} users stopped just before it.`
+        : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} of ${users.length} users stopped just before each.`)
+    : "No drop-off: everyone finished.";
+
+  // Stuck users, sorted by the step they are stuck at.
+  const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
+  const needsCheck = [], skipped = [];
+  lastRows = [];
+  users.slice().sort((a, b) => a.idx - b.idx).forEach((u) => {
+    if (u.idx === STEPS.length - 1) return;                 // finished
+    const stopped = STEPS[u.idx + 1];
+    if (stopped === "done") { needsCheck.push(u.name || "(no name)"); return; }
+    if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${STUCK_LABELS[stopped]}`); return; }
+    const msg = message(stopped, u.first, u.link);
+    lastRows.push([u.name, STUCK_LABELS[stopped], msg]);
+    const tr = document.createElement("tr");
+    cell(tr, u.name || "(no name)");
+    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = STUCK_LABELS[stopped]; st.appendChild(pill);
+    cell(tr, msg, "msg");
+    const btn = document.createElement("button"); btn.textContent = "Copy";
+    btn.onclick = () => {
+      const done = (t) => { btn.textContent = t; setTimeout(() => (btn.textContent = "Copy"), 1500); };
+      try { navigator.clipboard.writeText(msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); }
+      catch (e) { done("Press and hold the message to copy"); }
+    };
+    cell(tr, "").appendChild(btn);
+    sb.appendChild(tr);
+  });
+  if (!lastRows.length) { const tr = document.createElement("tr"); const td = cell(tr, "No stuck users."); td.colSpan = 4; sb.appendChild(tr); }
+
+  const others = $("others"); others.innerHTML = "";
+  const block = (title, note, items) => {
+    if (!items.length) return;
+    const h = document.createElement("h2"); h.textContent = title; others.appendChild(h);
+    const c = document.createElement("div"); c.className = "card";
+    const p = document.createElement("p"); p.className = "hint"; p.style.marginTop = "0"; p.textContent = note; c.appendChild(p);
+    const ul = document.createElement("ul"); ul.className = "plain";
+    items.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    c.appendChild(ul); others.appendChild(c);
+  };
+  block("Needs checking", 'Reached "bank linked" but not marked "done". No message until someone confirms whether they finished.', needsCheck);
+  block("Not contacted", "Marked do_not_contact, so no message.", skipped);
+  block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet and upload it again. Steps I know: " + STEPS.join(", ") + ".", unreadable);
+  block("Listed more than once", "Each person is counted at most once. Anyone listed twice with different details is left out until you check.", dupes);
+  block("No phone or email", "These people are counted and have a message, but the sheet has no phone or email for them, so you'll need another way to reach them.", noContact);
+
+  $("results").classList.remove("hidden");
+}
+
+function readFile(f) {
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { analyse(String(r.result), f.name); }
+    catch (e) { showError("Something went wrong reading this file, so nothing is shown. Check that it's a CSV sheet and try again."); }
+  };
+  r.onerror = () => showError("Couldn't read that file.");
+  r.readAsText(f);
+}
+
+$("file").addEventListener("change", (e) => readFile(e.target.files[0]));
+$("sample").addEventListener("click", () => {
+  try { analyse(SAMPLE_CSV, "Sample data (made-up people)"); }
+  catch (e) { showError("Something went wrong loading the sample data."); }
+  $("results").scrollIntoView && $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+const drop = $("drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => readFile(e.dataTransfer.files[0]));
+
+$("download").addEventListener("click", () => {
+  // A leading ' stops Excel or Sheets from running a value that starts with = + - @ as a formula.
+  const safe = (v) => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
+  const esc = (v) => { v = safe(String(v)); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csv = [["name", "stuck_at", "rescue_message"], ...lastRows].map((r) => r.map(esc).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "rescue_messages.csv"; a.click();
+});
+</script>
+</body>
+</html>
