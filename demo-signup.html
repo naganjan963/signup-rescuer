@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Only talks to this site's own Supabase address (config.js). Nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jrpxkrohxeszarxsrxrf.supabase.co; form-action 'none'; base-uri 'none'">
+<title>Pretend signup (test page)</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --ok:#1e7a3c; --warn:#b3261e; --soft:#eef3fc; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --ok:#6fd38c; --warn:#ff8a80; --soft:#232a38; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+  .banner { background: var(--soft); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+  ol { padding-left: 0; list-style: none; margin: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  li:last-child { border-bottom: 0; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .done { color: var(--ok); font-size: 14px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .err { color: var(--warn); font-size: 14px; }
+  code { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="banner"><b>Pretend signup page for testing.</b> Made-up users only. On this test startup a user counts as stuck after <b>1 minute</b> with no new step.</p>
+
+  <div class="card">
+    <label class="muted" for="uid">Pretend customer's internal user ID (made-up, the same on every device):</label>
+    <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+      <input id="uid" style="font:inherit;flex:1;min-width:180px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
+      <button id="newUser">New pretend customer</button>
+    </div>
+    <div class="muted" style="margin-top:6px">To test switching devices, open this page in another browser, type the same ID and carry on from the next step.</div>
+  </div>
+
+  <div class="card">
+    <ol id="steps"></ol>
+    <p id="status" class="muted" style="margin-bottom:0"></p>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="rescuer.js"></script>
+<script>
+"use strict";
+// The test startup's settings. Its step list lives in the database; this page just offers a button per step.
+const WRITE_KEY = window.RESCUER_CONFIG.demoWriteKey || "pk_demo_startup_a_000000000000";   // a public key: it can only add events
+const STEPS = [
+  ["account created", "Create account"], ["phone verified", "Verify phone"], ["PAN entered", "Enter PAN"],
+  ["KYC selfie", "Take KYC selfie"], ["bank linked", "Link bank account"], ["done", "Finish signup"],
+];
+Rescuer.init({ url: window.RESCUER_CONFIG.url, anonKey: window.RESCUER_CONFIG.anonKey, writeKey: WRITE_KEY });
+
+let userId, next;
+function render() {
+  document.getElementById("uid").value = userId;
+  const ol = document.getElementById("steps"); ol.innerHTML = "";
+  STEPS.forEach(([step, label], i) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span"); span.textContent = `${i + 1}. ${label}`; li.appendChild(span);
+    if (i < next) { const d = document.createElement("span"); d.className = "done"; d.textContent = "✓ done"; li.appendChild(d); }
+    else {
+      const b = document.createElement("button"); b.textContent = label;   // any step can be sent, e.g. after switching devices
+      if (i === next) b.className = "primary";
+      b.onclick = async () => {
+        b.disabled = true;
+        const res = await Rescuer.track(userId, step);
+        const st = document.getElementById("status");
+        if (res.ok) { next = Math.max(next, i + 1); st.className = "muted"; st.textContent = `Sent: "${step}" for ${userId}`; render(); }
+        else { st.className = "err"; st.textContent = `Not sent: ${res.error}`; b.disabled = false; }
+      };
+      li.appendChild(b);
+    }
+    ol.appendChild(li);
+  });
+}
+function newUser() { userId = Rescuer.newId(); next = 0; document.getElementById("status").textContent = ""; render(); }
+document.getElementById("newUser").onclick = newUser;
+document.getElementById("uid").addEventListener("change", (e) => { userId = e.target.value.trim(); next = 0; document.getElementById("status").textContent = ""; render(); });
+newUser();
+</script>
+</body>
+</html>

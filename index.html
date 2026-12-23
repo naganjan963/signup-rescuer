@@ -69,7 +69,7 @@
     <label id="drop">
       <input id="file" type="file" accept=".csv,text/csv" hidden>
       <div><b>Choose a CSV file</b> or drop it here</div>
-      <div class="hint">Needs a <code>name</code> column and a <code>last_step</code> column. Optional: <code>link</code>, <code>do_not_contact</code>.<br>
+      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>link</code>, <code>do_not_contact</code>.<br>
       The file is read in this browser tab only. It is not uploaded anywhere.</div>
       <div class="hint"><b>Use a freshly exported sheet.</b> Anyone who finished a step after the export will still show as stuck.</div>
     </label>
@@ -190,7 +190,7 @@ function analyse(text, fileName) {
   const header = table[0].cells.map(norm);
   const col = (name) => header.indexOf(name);
   const iName = col("name"), iStep = col("last step"), iLink = col("link"), iDnc = col("do not contact");
-  const iPhone = col("phone"), iEmail = col("email");
+  const iPhone = col("phone"), iEmail = col("email"), iUser = col("user id"), iStatus = col("status");
   if (iStep < 0) {
     const found = table[0].cells.map((c) => c.trim()).filter(Boolean).join(", ");
     return showError(`This sheet has no "last step" column, so I can't tell where anyone stopped. ` +
@@ -201,7 +201,7 @@ function analyse(text, fileName) {
   const byKey = new Map();
   for (const { cells: r, num } of table.slice(1)) {
     const get = (i) => (i >= 0 ? (r[i] || "").trim() : "");
-    const name = get(iName), raw = get(iStep), email = get(iEmail), phone = get(iPhone);
+    const name = get(iName) || get(iUser), raw = get(iStep), email = get(iEmail), phone = get(iPhone), uid = get(iUser);
     const who = `Row ${num} (${name || "no name"})`;
     const width = r.length - [...r].reverse().findIndex((c) => c.trim() !== "");   // ignore empty cells at the end
     if (width > header.length || r.length < header.length) {
@@ -213,7 +213,8 @@ function analyse(text, fileName) {
     if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't a step I know, so I left it out rather than guess.`); continue; }
 
     // The same person is someone with the same email, or else the same phone, or else (with neither) the same name.
-    const key = email ? "e:" + email.toLowerCase() : phone ? "p:" + phone.replace(/\D/g, "") : name ? "n:" + norm(name) : "row:" + num;
+    // A user_id column (from the dashboard's "Download sheet") identifies people directly.
+    const key = uid ? "u:" + uid : email ? "e:" + email.toLowerCase() : phone ? "p:" + phone.replace(/\D/g, "") : name ? "n:" + norm(name) : "row:" + num;
     const seen = byKey.get(key);
     if (seen) {
       seen.rows.push(num);
@@ -222,7 +223,8 @@ function analyse(text, fileName) {
       continue;
     }
     const u = {
-      key, name, first: firstName(name), idx, rows: [num], conflict: false, names: new Set([norm(name)]),
+      key, name, first: iName >= 0 ? firstName(get(iName)) : "", idx, rows: [num], conflict: false, names: new Set([norm(name)]),
+      inProgress: norm(get(iStatus)) === "in progress",
       link: get(iLink), dnc: iDnc >= 0 && ["yes", "true", "1", "y"].includes(norm(r[iDnc])),
       noContact: (iPhone >= 0 || iEmail >= 0) && !email && !phone,
     };
@@ -250,7 +252,8 @@ function analyse(text, fileName) {
 
   // Funnel: a user "reached" every step up to and including their last step.
   const reached = STEPS.map((_, i) => users.filter((u) => u.idx >= i).length);
-  const lost = reached.map((n, i) => (i === 0 ? 0 : reached[i - 1] - n));
+  // Lost before a step: people whose last step is the one before it. Anyone marked "in progress" hasn't dropped off.
+  const lost = reached.map((n, i) => (i === 0 ? 0 : reached[i - 1] - n - users.filter((u) => u.inProgress && u.idx === i - 1).length));
   const worst = Math.max(...lost);
   const worstSteps = STEPS.filter((_, i) => lost[i] === worst && worst > 0);
 
@@ -275,11 +278,12 @@ function analyse(text, fileName) {
 
   // Stuck users, sorted by the step they are stuck at.
   const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
-  const needsCheck = [], skipped = [];
+  const needsCheck = [], skipped = [], inProgress = [];
   lastRows = [];
   users.slice().sort((a, b) => a.idx - b.idx).forEach((u) => {
     if (u.idx === STEPS.length - 1) return;                 // finished
     const stopped = STEPS[u.idx + 1];
+    if (u.inProgress) { inProgress.push(`${u.name || "(no name)"}: last step ${STEPS[u.idx]}`); return; }
     if (stopped === "done") { needsCheck.push(u.name || "(no name)"); return; }
     if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${STUCK_LABELS[stopped]}`); return; }
     const msg = message(stopped, u.first, u.link);
@@ -311,6 +315,7 @@ function analyse(text, fileName) {
   };
   block("Needs checking", 'Reached "bank linked" but not marked "done". No message until someone confirms whether they finished.', needsCheck);
   block("Not contacted", "Marked do_not_contact, so no message.", skipped);
+  block("In progress", "Marked in progress in the sheet: still signing up, so no message yet.", inProgress);
   block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet and upload it again. Steps I know: " + STEPS.join(", ") + ".", unreadable);
   block("Listed more than once", "Each person is counted at most once. Anyone listed twice with different details is left out until you check.", dupes);
   block("No phone or email", "These people are counted and have a message, but the sheet has no phone or email for them, so you'll need another way to reach them.", noContact);

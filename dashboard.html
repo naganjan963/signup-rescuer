@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Talks only to this site's Supabase address (config.js). The sign-in token is kept in memory only. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jrpxkrohxeszarxsrxrf.supabase.co; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Signup Rescuer · Dashboard</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 28px; } h2 { font-size: 20px; margin: 32px 0 12px; }
+  .sub, .hint { color: var(--muted); } .hint { font-size: 14px; } .err { color: var(--warn); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin-top: 12px; }
+  input { font: inherit; width: 100%; max-width: 360px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 8px 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 14px; }
+  .num { text-align: right; white-space: nowrap; width: 80px; }
+  #funnel td:nth-child(3) { width: 40%; }
+  .bar { height: 14px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+  .callout { background: var(--soft); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
+  .pill { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  code { font-size: 13px; word-break: break-all; }
+  .hidden { display: none; }
+  @media (max-width: 640px) {
+    main { padding: 20px 14px 48px; } .card { padding: 14px; } button { min-height: 44px; }
+    #stuck thead { display: none; }
+    #stuck, #stuck tbody, #stuck tr, #stuck td { display: block; width: 100%; }
+    #stuck tr { border-bottom: 1px solid var(--line); padding: 10px 0; } #stuck td { border: 0; padding: 3px 0; }
+    #stuck td:last-child button { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="signin">
+    <h1>Signup Rescuer</h1>
+    <p class="sub">Sign in to see your startup's signup funnel. Accounts are created for you; there's no sign-up.</p>
+    <div class="card">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+      <div class="row" style="margin-top:16px"><button id="go" class="primary">Sign in</button><span id="signinErr" class="err"></span></div>
+    </div>
+  </section>
+
+  <section id="dash" class="hidden">
+    <div class="top">
+      <div><h1 id="startupName"></h1><p class="sub" id="summary" style="margin:0"></p></div>
+      <div class="row"><button id="refresh">Refresh</button><button id="signout">Sign out</button></div>
+    </div>
+    <p id="dashErr" class="err"></p>
+
+    <h2>Funnel</h2>
+    <div class="card">
+      <table id="funnel"><thead><tr><th>Step</th><th class="num">Reached</th><th></th><th class="num">Stuck before</th></tr></thead><tbody></tbody></table>
+      <div id="worst" class="callout"></div>
+      <p id="skipped" class="hint hidden" style="margin-bottom:0"></p>
+    </div>
+
+    <h2>Stuck users and rescue messages</h2>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <button id="download">Download sheet</button>
+        <span class="hint">Works in the upload page. It has user IDs, not names. Share it carefully.</span>
+      </div>
+      <p class="hint" style="margin-top:0">Drafts only. Find the person behind each user ID in your own system, then send the message yourself.</p>
+      <table id="stuck"><thead><tr><th>User ID</th><th>Stuck at</th><th>Rescue message</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div id="checkBox" class="hidden"><h2>Needs checking</h2>
+    <div class="card"><p class="hint" style="margin-top:0">Reached the second-to-last step but never sent the last one. No message until someone confirms whether they finished.</p><ul id="needscheck"></ul></div></div>
+
+    <h2>In progress</h2>
+    <div class="card"><p class="hint" id="progressNote" style="margin-top:0"></p><ul id="inprogress"></ul></div>
+
+    <h2>Your snippet settings</h2>
+    <div class="card"><p class="hint" style="margin-top:0">Public write key (can only add events):</p><code id="writeKey"></code>
+      <p class="hint">Steps, in order: <span id="stepList"></span></p></div>
+  </section>
+</main>
+<script src="config.js"></script>
+<script>
+"use strict";
+const CFG = window.RESCUER_CONFIG;
+let token = null;            // kept in memory only: closing or reloading the tab signs you out
+let current = null;          // { startup, rows }
+
+// Same templates and labels as the upload page, so the downloaded sheet gives the same messages there.
+const IGNORE = "If you've already done this, please ignore this message.";
+const TEMPLATES = {
+  "phone verified": "{hi} your account is set up. The next step is verifying your phone number with a one-time code. " + IGNORE + " Pick up where you left off: {link}",
+  "PAN entered":    "{hi} your phone is verified. The next step is entering your PAN, so keep your PAN card handy. " + IGNORE + " Pick up where you left off: {link}",
+  "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. " + IGNORE + " Pick up where you left off: {link}",
+  "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. " + IGNORE + " Finish here: {link}",
+};
+const GENERIC = "{hi} you're nearly there. The next step is: {step}. " + IGNORE + " Pick up where you left off: {link}";
+const LABELS = { "phone verified": "phone verification", "PAN entered": "PAN entry", "KYC selfie": "KYC selfie", "bank linked": "bank linking" };
+const label = (step) => LABELS[step] || step;
+const message = (step) => (TEMPLATES[step] || GENERIC).replace("{hi}", "Hi,").replace("{step}", step).replace("{link}", "[link]");
+
+const $ = (id) => document.getElementById(id);
+const cell = (tr, text, cls) => { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
+
+async function api(path, opts = {}) {
+  const headers = { apikey: CFG.anonKey, "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (token) headers.Authorization = "Bearer " + token;          // the signed-in user's token, never the public key
+  const r = await fetch(CFG.url + path, { ...opts, headers });
+  const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch (e) {}
+  if (!r.ok) { const err = new Error((body && (body.error_description || body.message || body.msg)) || "HTTP " + r.status); err.status = r.status; throw err; }
+  return body;
+}
+
+async function signIn() {
+  $("signinErr").textContent = "";
+  try {
+    const res = await api("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }) });
+    token = res.access_token; $("password").value = "";
+    await load();
+    $("signin").classList.add("hidden"); $("dash").classList.remove("hidden");
+  } catch (e) { token = null; $("signinErr").textContent = "Couldn't sign in. Check your email and password."; }
+}
+
+function signOut() { token = null; current = null; $("dash").classList.add("hidden"); $("signin").classList.remove("hidden"); $("stuck").querySelector("tbody").innerHTML = ""; }
+
+function minutes(interval) {                 // "00:30:00" or "1 day 02:00:00" -> minutes
+  const m = /(?:(\d+) days? )?(\d+):(\d+):(\d+)/.exec(interval || ""); if (!m) return null;
+  return (+(m[1] || 0)) * 1440 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 60;
+}
+
+async function load() {
+  $("dashErr").textContent = "";
+  try {
+    const startups = await api("/rest/v1/startups?select=id,name,write_key,steps,stuck_after");
+    if (!startups || !startups.length) { $("dashErr").textContent = "Your account isn't linked to a startup yet."; return; }
+    const startup = startups[0];
+    const rows = (await api("/rest/v1/rpc/my_progress", { method: "POST", body: "{}" })).filter((r) => r.startup_id === startup.id);
+    current = { startup, rows };
+    render();
+  } catch (e) {
+    if (e.status === 401) { signOut(); $("signinErr").textContent = "Your session ended. Please sign in again."; }
+    else $("dashErr").textContent = "Couldn't load your data: " + e.message;
+  }
+}
+
+function render() {
+  const { startup, rows } = current, steps = startup.steps;
+  const stuck = rows.filter((r) => r.status === "stuck"), progress = rows.filter((r) => r.status === "in progress");
+  const finished = rows.filter((r) => r.status === "finished");
+  const wait = minutes(startup.stuck_after);
+  $("startupName").textContent = startup.name;
+  $("summary").textContent = `${rows.length} users · ${finished.length} finished · ${stuck.length} stuck · ${progress.length} in progress · updated ${new Date().toLocaleTimeString()}`;
+
+  // Funnel: everyone who reached each step. "Stuck before" counts only stuck users, not those still in progress.
+  const reached = steps.map((_, i) => rows.filter((r) => r.step_index >= i + 1).length);
+  const stuckBefore = steps.map((s, i) => (i === 0 ? 0 : stuck.filter((r) => r.step_index === i).length));
+  const fb = $("funnel").querySelector("tbody"); fb.innerHTML = "";
+  steps.forEach((s, i) => {
+    const tr = document.createElement("tr"); cell(tr, s); cell(tr, reached[i], "num");
+    const bar = document.createElement("div"); bar.className = "bar"; bar.style.width = (reached[i] * 100 / (reached[0] || 1)) + "%"; cell(tr, "").appendChild(bar);
+    cell(tr, i === 0 ? "" : stuckBefore[i], "num"); fb.appendChild(tr);
+  });
+  const worst = Math.max(...stuckBefore), worstSteps = steps.filter((_, i) => stuckBefore[i] === worst && worst > 0);
+  $("worst").textContent = !rows.length ? "No users yet. Add the snippet to your signup page."
+    : !worstSteps.length ? "Nobody is stuck right now."
+    : worstSteps.length === 1 ? `Biggest drop-off: ${worstSteps[0]}. ${worst} stuck ${worst === 1 ? "user" : "users"} stopped just before it.`
+    : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} stuck ${worst === 1 ? "user" : "users"} before each.`;
+
+  const last = steps.length;
+  const check = stuck.filter((r) => r.step_index === last - 1), toMessage = stuck.filter((r) => r.step_index < last - 1);
+  $("checkBox").classList.toggle("hidden", !check.length);
+  const cl = $("needscheck"); cl.innerHTML = "";
+  check.forEach((r) => { const li = document.createElement("li"); li.textContent = `${r.user_ref}: last step ${r.last_step}`; cl.appendChild(li); });
+
+  // Skipped steps: users who reached a later step without any event for an earlier one. They still count as having passed it.
+  const skippedUsers = rows.filter((r) => r.missing_steps && r.missing_steps.length);
+  const perStep = steps.map((s) => [s, skippedUsers.filter((r) => r.missing_steps.includes(s)).length]).filter(([, n]) => n);
+  $("skipped").classList.toggle("hidden", !skippedUsers.length);
+  $("skipped").textContent = skippedUsers.length
+    ? `Note: ${skippedUsers.length} ${skippedUsers.length === 1 ? "user" : "users"} skipped a step in the data (no event was received for it): ` +
+      perStep.map(([s, n]) => `${s} (${n})`).join(", ") + `. They're counted as having passed those steps.`
+    : "";
+
+  const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
+  toMessage.forEach((r) => {
+    const next = steps[r.step_index];         // step_index is 1-based, so this is the first step not done
+    const msg = message(next);
+    const tr = document.createElement("tr"); cell(tr, r.user_ref);
+    const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = label(next); cell(tr, "").appendChild(pill);
+    cell(tr, msg);
+    const b = document.createElement("button"); b.textContent = "Copy";
+    b.onclick = () => { const done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy"), 1500); };
+      try { navigator.clipboard.writeText(msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); } catch (e) { done("Press and hold the message to copy"); } };
+    cell(tr, "").appendChild(b); sb.appendChild(tr);
+  });
+  if (!toMessage.length) { const tr = document.createElement("tr"); const td = cell(tr, "Nobody is stuck right now."); td.colSpan = 4; sb.appendChild(tr); }
+
+  $("progressNote").textContent = `Users count as stuck after ${wait === null ? startup.stuck_after : (wait < 1 ? Math.round(wait * 60) + " seconds" : Math.round(wait) + (Math.round(wait) === 1 ? " minute" : " minutes"))} with no new step. Until then they're in progress and get no message.`;
+  const ul = $("inprogress"); ul.innerHTML = "";
+  progress.forEach((r) => { const li = document.createElement("li"); li.textContent = `${r.user_ref}: last step ${r.last_step}, ${new Date(r.last_seen).toLocaleTimeString()}`; ul.appendChild(li); });
+  if (!progress.length) { const li = document.createElement("li"); li.textContent = "None."; ul.appendChild(li); }
+
+  $("writeKey").textContent = startup.write_key; $("stepList").textContent = steps.join(" → ");
+}
+
+function downloadSheet() {
+  if (!current) return;
+  const safe = (v) => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
+  const esc = (v) => { v = safe(String(v)); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const lines = [["user_id", "last_step", "status", "last_activity"],
+    ...current.rows.map((r) => [r.user_ref, r.last_step, r.status, new Date(r.last_seen).toISOString()])];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.map((l) => l.map(esc).join(",")).join("\n")], { type: "text/csv" }));
+  a.download = "signups_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+}
+
+$("go").onclick = signIn;
+$("password").addEventListener("keydown", (e) => { if (e.key === "Enter") signIn(); });
+$("refresh").onclick = load; $("signout").onclick = signOut; $("download").onclick = downloadSheet;
+setInterval(() => { if (token) load(); }, 20000);   // keep "in progress" -> "stuck" up to date
+</script>
+</body>
+</html>
