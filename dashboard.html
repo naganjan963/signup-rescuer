@@ -6,7 +6,7 @@
 <!-- Talks only to this site's Supabase address (config.js). The sign-in token is kept in memory only. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jrpxkrohxeszarxsrxrf.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Signup Rescuer · Dashboard</title>
+<title>Onboarding Rescuer · Dashboard</title>
 <style>
   :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; }
   @media (prefers-color-scheme: dark) { :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; } }
@@ -44,8 +44,8 @@
 <body>
 <main>
   <section id="signin">
-    <h1>Signup Rescuer</h1>
-    <p class="sub">Sign in to see your startup's signup funnel. Accounts are created for you; there's no sign-up.</p>
+    <h1>Onboarding Rescuer</h1>
+    <p class="sub">Sign in to see your startup's onboarding funnel. Accounts are created for you; you can't create one here.</p>
     <div class="card">
       <label for="email">Email</label><input id="email" type="email" autocomplete="username">
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
@@ -71,7 +71,7 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <button id="download">Download sheet</button>
-        <span class="hint">Works in the upload page. It has user IDs, not names. Share it carefully.</span>
+        <span class="hint">Works on the <a href="try.html">upload page</a>. It has user IDs, not names. Share it carefully.</span>
       </div>
       <p class="hint" style="margin-top:0">Drafts only. Find the person behind each user ID in your own system, then send the message yourself.</p>
       <table id="stuck"><thead><tr><th>User ID</th><th>Stuck at</th><th>Rescue message</th><th></th></tr></thead><tbody></tbody></table>
@@ -84,14 +84,14 @@
     <div class="card"><p class="hint" id="progressNote" style="margin-top:0"></p><ul id="inprogress"></ul></div>
 
     <h2>Your snippet settings</h2>
-    <div class="card"><p class="hint" style="margin-top:0">Your developer needs these to add the tracking snippet to your signup page. None of them is secret: together they can only add events, never read them.</p>
+    <div class="card"><p class="hint" style="margin-top:0">Your developer needs these to add the tracking snippet to your onboarding page. None of them is secret: together they can only add events, never read them.</p>
       <p class="hint">Project address:</p><code id="projectUrl"></code>
       <p class="hint">Public key:</p><code id="publicKey"></code>
       <p class="hint">Write key (your startup's own):</p><code id="writeKey"></code>
       <p class="hint">Steps, in order (send these names exactly): <span id="stepList"></span></p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
         <button id="copySnippet" type="button">Copy your snippet</button>
-        <span class="hint" style="margin:0">The setup code with your values filled in. Setup guide: the "I don't have a sheet" choice on the home page.</span>
+        <span class="hint" style="margin:0">The setup code with your values filled in. Step-by-step help: the <a href="setup.html">setup guide</a>.</span>
       </div></div>
   </section>
 </main>
@@ -113,8 +113,8 @@ const TEMPLATES = {
 // The fintech wording mentions earlier steps, so it's used only when the step list is exactly the fintech list.
 // Any other list gets general wording that names the step they finished and the one they're stuck at.
 const FINTECH = ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"];
-const GENERAL = '{hi} thanks for starting your signup. You\'ve done "{done}", and the next step is "{next}". ' + IGNORE + " Pick up where you left off: {link}";
-const GENERAL_LAST = '{hi} thanks for starting your signup. You\'ve done "{done}", and the last step is "{next}". ' + IGNORE + " Finish here: {link}";
+const GENERAL = '{hi} thanks for starting your onboarding. You\'ve done "{done}", and the next step is "{next}". ' + IGNORE + " Pick up where you left off: {link}";
+const GENERAL_LAST = '{hi} thanks for starting your onboarding. You\'ve done "{done}", and the last step is "{next}". ' + IGNORE + " Finish here: {link}";
 // If the last step is only a marker like "done", people at the step before it may have finished: "Needs checking".
 const FINISH_MARKERS = ["done", "finished", "complete", "completed", "signup complete", "signup completed", "signed up"];
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
@@ -187,7 +187,7 @@ function render() {
     cell(tr, i === 0 ? "" : stuckBefore[i], "num"); fb.appendChild(tr);
   });
   const worst = Math.max(...stuckBefore), worstSteps = steps.filter((_, i) => stuckBefore[i] === worst && worst > 0);
-  $("worst").textContent = !rows.length ? "No users yet. Add the snippet to your signup page."
+  $("worst").textContent = !rows.length ? "No users yet. Add the snippet to your onboarding page."
     : !worstSteps.length ? "Nobody is stuck right now."
     : worstSteps.length === 1 ? `Biggest drop-off: ${worstSteps[0]}. ${worst} stuck ${worst === 1 ? "user" : "users"} stopped just before it.`
     : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} stuck ${worst === 1 ? "user" : "users"} before each.`;
@@ -242,12 +242,12 @@ function downloadSheet() {
     ...current.rows.map((r) => [r.user_ref, r.last_step, r.status, new Date(r.last_seen).toISOString(), stepList])];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.map((l) => l.map(esc).join(",")).join("\n")], { type: "text/csv" }));
-  a.download = "signups_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+  a.download = "onboarding_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
 }
 
 $("go").onclick = signIn;
 $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") signIn(); });
-// The same code as the home page's setup guide, with this startup's own values in place of the placeholders.
+// The same code as the setup guide (setup.html), with this startup's own values in place of the placeholders.
 function snippetText() {
   const { startup } = current, here = new URL("rescuer.js", location.href).href;
   return `<script src="${here}"></` + `script>

@@ -2,581 +2,412 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The page may not send anything anywhere: no network requests, no forms, no outside files. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; frame-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Home page draft, version B (local): "The crowd". A scroll-driven story with 240 people (made-up sample data) going through an app's onboarding.
+     Font: Inter (SIL Open Font License, fonts/Inter-OFL.txt), served from this site. The waitlist form is its own small page (waitlist.html), unchanged. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'none'; frame-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Signup Rescuer</title>
+<meta name="theme-color" content="#f3efe6">
+<title>Onboarding Rescuer</title>
 <style>
-  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { margin: 0 0 4px; font-size: 28px; }
-  h2 { font-size: 20px; margin: 32px 0 12px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-  #drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 32px; text-align: center; cursor: pointer; }
-  #funnel td:nth-child(3) { width: 40%; }
-  #drop.over { border-color: var(--accent); background: var(--soft); }
-  #drop b { color: var(--accent); }
-  .hint { color: var(--muted); font-size: 14px; margin-top: 8px; }
-  .top-row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
-  .top-row h1 { margin-right:auto; }
-  a.waitlist-btn { display:inline-block; text-decoration:none; font-weight:600; color:var(--accent); border:1px solid var(--accent);
-                   border-radius:8px; padding:7px 12px; margin-top:4px; white-space:nowrap; }
-  a.waitlist-btn:hover { background:var(--soft); }
-  iframe#waitlistFrame { display:block; width:100%; height:420px; border:0; margin-top:12px; background:transparent; }
-  .choice { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 20px; }
-  .choice button { padding:14px 12px; border-radius:12px; font-weight:600; text-align:left; line-height:1.3; }
-  .choice button span { display:block; font-weight:400; font-size:14px; color:var(--muted); margin-top:2px; }
-  .choice button[aria-pressed="true"] { border:2px solid var(--accent); background:var(--soft); }
-  .choice button[aria-pressed="true"] span { color:var(--text); }
-  #guideView ol.steps { padding-left:20px; margin:8px 0 0; } #guideView ol.steps > li { margin-bottom:14px; }
-  #guideView h3 { margin:0 0 4px; font-size:16px; }
-  pre.code { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font-size:13px; line-height:1.45; margin:8px 0 0; white-space:pre; }
-  .placeholder { background:var(--soft); border-radius:4px; padding:0 3px; }
-  textarea#steps { display:block; width:100%; box-sizing:border-box; font:inherit; padding:8px 10px; margin-top:8px; resize:vertical;
-                   border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
-  .err { color: var(--warn); }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 14px; }
-  .num { text-align: right; white-space: nowrap; width: 80px; }
-  .bar { height: 14px; background: var(--accent); border-radius: 3px; min-width: 2px; }
-  .callout { background: var(--soft); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
-  .msg { white-space: pre-wrap; }
-  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
-  button:hover { border-color: var(--accent); }
-  .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .pill { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
-  .hidden { display: none; }
-  ul.plain { padding-left: 20px; margin: 4px 0; }
-  .sample-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-  .primary { background: var(--accent); color: #fff; border-color: var(--accent); padding: 8px 14px; }
-  .primary:hover { filter: brightness(1.08); }
+  @font-face { font-family:"Inter"; src:url("fonts/Inter.woff2") format("woff2"); font-weight:400 800; font-display:swap; }
+  :root { --paper:#f3efe6; --paper2:#ebe5d8; --card:#fffdf8; --ink:#142035; --muted:#566070; --line:#d8d0bf; --brick:#a63c2a; --brick2:#8f3322; --ok:#1f6b43; --okbg:#dcefe3; --bar:#4d6a96; }
+  * { box-sizing:border-box; }
+  html { background:var(--paper); scroll-padding-top:70px; overflow-x:clip; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding-left:clamp(16px, 4vw, 40px); padding-right:clamp(16px, 4vw, 40px); }
 
-  /* Phones: tighter spacing, bigger tap targets, and the stuck-users table becomes one card per person. */
-  @media (max-width: 640px) {
-    main { padding: 20px 14px 48px; }
-    h1 { font-size: 24px; }
-    .card { padding: 14px; }
-    #drop { padding: 22px 12px; }
-    button { padding: 10px 14px; min-height: 44px; }
-    th, td { padding: 6px 4px; }
-    .num { width: 52px; }
-    #stuck thead { display: none; }
-    #stuck, #stuck tbody, #stuck tr, #stuck td { display: block; width: 100%; }
-    #stuck tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
-    #stuck td { border: 0; padding: 3px 0; }
-    #stuck td:first-child { font-weight: 600; }
-    #stuck td:last-child button { width: 100%; }
+  .bar { position:sticky; top:0; z-index:30; background:var(--paper); border-bottom:1px solid var(--line); }
+  .bar .wrap { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:56px; padding-top:env(safe-area-inset-top); }
+  .mark { font-weight:750; font-size:15px; white-space:nowrap; display:flex; align-items:center; gap:8px; }
+  .mark i { width:10px; height:10px; border-radius:50%; background:var(--ink); display:inline-block; }
+  .wl { font-weight:600; font-size:15px; white-space:nowrap; text-decoration:underline; text-underline-offset:4px; padding:10px 2px; }
+
+  /* ---------- the story: the screen holds still while you scroll, and the scroll plays it ---------- */
+  .story { position:relative; height:520vh; }
+  .stage { position:sticky; top:57px; height:calc(100vh - 57px); height:calc(100svh - 57px); overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); }
+  @media (min-width:900px), (min-width:700px) and (max-height:560px) { .stage { grid-template-columns:minmax(0, 34fr) minmax(0, 66fr); grid-template-rows:minmax(0, 1fr); } }
+  #crowd { position:absolute; inset:0; width:100%; height:100%; display:block; z-index:1; pointer-events:none; }
+  .col { position:relative; z-index:3; padding:18px clamp(16px, 4vw, 40px) 0; display:flex; flex-direction:column; justify-content:flex-start; }
+  @media (min-width:900px), (min-width:700px) and (max-height:560px) { .col { justify-content:center; padding:24px 12px 24px clamp(16px, 4vw, 56px); } }
+  .field { position:relative; z-index:2; min-height:0; }
+  .capstack { display:grid; }
+  .capstack > * { grid-area:1 / 1; align-self:start; transition:opacity .45s, transform .55s cubic-bezier(.2,.9,.3,1); }
+  .capstack > .off { opacity:0; transform:translateY(18px); pointer-events:none; }
+  .capstack > .gone { opacity:0; transform:translateY(-18px); pointer-events:none; }
+  h1 { margin:0; font-weight:800; font-size:clamp(30px, 4.3vw, 60px); line-height:1.04; letter-spacing:-.03em; text-wrap:balance; }
+  .sub { margin:12px 0 0; font-size:clamp(17px, 1.45vw, 20px); color:var(--muted); line-height:1.45; max-width:26em; }
+  .go { display:inline-flex; align-items:center; gap:10px; margin-top:18px; min-height:50px; padding:13px 24px; border-radius:999px; background:var(--brick); color:#fff;
+        font-weight:650; font-size:17px; text-decoration:none; transition:background .15s, transform .18s; }
+  .go:hover { background:var(--brick2); transform:translateY(-2px); }
+  .go .arr { transition:transform .2s; } .go:hover .arr { transform:translateX(4px); }
+  .hint { margin:16px 0 0; font-size:14px; color:var(--muted); display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; }
+  .hint a { color:var(--ink); font-weight:600; text-underline-offset:3px; padding:6px 0; }
+  .hint b { display:inline-block; animation:nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 0%,100% { transform:translateY(0); } 50% { transform:translateY(5px); } }
+  .cap .n { font-size:13px; font-weight:700; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; }
+  .cap h2 { margin:6px 0 0; font-weight:800; font-size:clamp(26px, 3.3vw, 46px); line-height:1.08; letter-spacing:-.025em; text-wrap:balance; }
+  .cap p { margin:10px 0 0; color:var(--muted); font-size:clamp(15px, 1.3vw, 18px); max-width:24em; }
+  .msgcard { position:absolute; z-index:4; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; font-size:14px; line-height:1.45; max-width:420px;
+             box-shadow:0 10px 30px rgba(20,32,53,.10); transition:opacity .35s, transform .45s cubic-bezier(.2,.9,.3,1); }
+  .msgcard.off { opacity:0; transform:translateY(12px) scale(.98); }
+  .mh { display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:13px; color:var(--muted); }
+  .mh b { color:var(--ink); }
+  .pill { display:inline-block; font-size:13px; padding:1px 9px; border-radius:99px; background:var(--paper2); white-space:nowrap; }
+  .pill.red { background:var(--brick); color:#fff; } .pill.ok { background:var(--okbg); color:var(--ok); }
+  .ghost-t { visibility:hidden; }
+  @media (max-width:899px) and (min-height:561px) { .msgcard { padding:10px 12px; font-size:13px; } .cap h2 { font-size:24px; } .hint { margin-top:12px; } }
+  @media (max-width:899px) and (min-height:561px) and (max-height:700px) { .cap p { display:none; } }
+
+  /* the step labels and counters around the crowd */
+  .gate { position:absolute; z-index:3; font-size:13px; line-height:1.3; white-space:nowrap; pointer-events:none; }
+  .gate b { display:block; font-size:14px; font-weight:700; }
+  .field.tight .gate b, .field.tight .gate .cnt { font-size:13px; }
+  .gate .cnt { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .stuckTag { display:inline-block; margin-top:4px; background:var(--brick); color:#fff; font-weight:650; font-size:13px; padding:1px 9px; border-radius:99px; transition:opacity .3s, transform .35s cubic-bezier(.3,1.5,.5,1); }
+  .stuckTag.off { opacity:0; transform:scale(.6); }
+  .backTag { display:inline-block; margin-top:4px; background:var(--okbg); color:var(--ok); font-weight:650; font-size:13px; padding:1px 9px; border-radius:99px; transition:opacity .3s, transform .35s cubic-bezier(.3,1.5,.5,1); }
+  .backTag.off { opacity:0; transform:scale(.6); }
+  .sampleTag { position:absolute; z-index:3; right:12px; bottom:12px; font-weight:700; font-size:13px; color:var(--paper); background:var(--ink); padding:2px 10px; border-radius:99px; }
+  .field:not(.wide) .sampleTag { right:auto; left:16px; bottom:8px; }
+  @media (max-height:700px) { .field:not(.wide) .gate br { display:none; } .field:not(.wide) #g4 br { display:inline; } .field:not(.wide) #g4 .backTag { margin:4px 0 0; } .field:not(.wide) .gate .rw { display:none; } .field:not(.wide) .stuckTag, .field:not(.wide) .backTag { margin:0 0 0 6px; } }
+  @media (max-height:560px) { .cap p, .cap .n { display:none; } .msgcard { font-size:13px; padding:8px 10px; line-height:1.4; } }
+  .prog { position:absolute; left:0; top:0; height:3px; background:var(--ink); z-index:4; width:0; }
+
+  /* ---------- the dashboard, after the story ---------- */
+  section.dashsec { padding-top:64px; padding-bottom:24px; }
+  section h2.big { margin:0; font-weight:800; font-size:clamp(28px, 3.4vw, 46px); letter-spacing:-.025em; line-height:1.08; max-width:18em; }
+  .lead { margin:10px 0 0; color:var(--muted); font-size:18px; max-width:34em; }
+  .dash { margin-top:26px; background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 30px 70px rgba(20,32,53,.12); container-type:inline-size; }
+  .dtop { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); font-size:13px; color:var(--muted); }
+  .dtop .t { flex:1; } .tag { font-weight:700; font-size:13px; color:var(--paper); background:var(--ink); padding:2px 10px; border-radius:99px; white-space:nowrap; }
+  .din { padding:16px 18px 18px; font-size:14px; }
+  .din h3 { margin:0; font-size:19px; } .sum { margin:2px 0 0; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .din h4 { margin:18px 0 6px; font-size:14px; }
+  .fh, .fr { display:grid; grid-template-columns:minmax(0, 1fr) 70px minmax(60px, 38%) 90px; gap:0 12px; align-items:center; }
+  .fh { color:var(--muted); font-size:13px; padding:12px 0 6px; border-bottom:1px solid var(--line); }
+  .fr { padding:9px 0; border-bottom:1px solid var(--line); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .bw { height:12px; } .bw i { display:block; height:100%; background:var(--bar); border-radius:3px; }
+  .sname { display:inline-block; padding:1px 8px; margin-left:-8px; border-radius:99px; }
+  .fr.stuck .sname { background:var(--brick); color:#fff; }
+  .callout { margin-top:12px; background:var(--paper); border-radius:10px; padding:10px 14px; }
+  .sr { display:grid; grid-template-columns:80px 150px minmax(0, 1fr) auto; gap:4px 14px; align-items:start; padding:11px 0; border-bottom:1px solid var(--line); }
+  .sid { font-weight:650; }
+  .msg { margin:0; }
+  .copy { font:inherit; font-size:13px; font-weight:600; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:5px 12px; min-height:34px; cursor:pointer; white-space:nowrap; }
+  .sidp { display:contents; }
+  @container (max-width:620px) {
+    .din { padding:12px 12px 14px; }
+    .fh, .fr { grid-template-columns:minmax(0, 1fr) max-content max-content; } .bw, .fh span:nth-child(3) { display:none; }
+    .sr { grid-template-columns:minmax(0, 1fr); } .sr .sidp { display:flex; gap:10px; align-items:center; }
+    .copy { width:100%; min-height:44px; }
   }
+
+  section.join { padding-top:64px; padding-bottom:64px; max-width:760px; }
+  .formcard { background:#fff; border:1px solid var(--line); border-radius:16px; padding:22px 20px 14px; }
+  .formcard h2 { margin:0 0 6px; font-size:26px; font-weight:800; letter-spacing:-.02em; }
+  iframe#waitlistFrame { display:block; width:100%; height:460px; border:0; background:transparent; }
+  footer { border-top:1px solid var(--line); padding:18px 0 28px; font-size:13px; color:var(--muted); }
+
+  a:focus-visible, button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+  @media (prefers-reduced-motion: reduce) { .capstack > *, .msgcard, .stuckTag, .backTag, .go, .go .arr { transition:none; } .hint b { animation:none; } }
 </style>
 </head>
 <body>
+<header class="bar"><div class="wrap">
+  <span class="mark"><i aria-hidden="true"></i>Onboarding Rescuer</span>
+  <a class="wl" href="#waitlist" data-join>Join the waitlist</a>
+</div></header>
+
 <main>
-  <div class="top-row">
-    <h1>Signup Rescuer</h1>
-    <a class="waitlist-btn" id="toWaitlist" href="#waitlist">Join the waitlist</a>
-  </div>
-  <p class="sub">See where people drop off during signup, and get a rescue message for each stuck user.</p>
-
-  <div class="choice" role="group" aria-label="How do you want to start?">
-    <button id="chooseSheet" type="button" aria-pressed="true">I have a sheet<span>Upload a list of signups and see results now.</span></button>
-    <button id="chooseNoSheet" type="button" aria-pressed="false">I don't have a sheet<span>Add a small snippet to your signup page instead.</span></button>
-  </div>
-
-  <section id="guideView" class="hidden">
-    <div class="card" style="margin-bottom:16px">
-      <h3>How it works without a sheet</h3>
-      <p style="margin:6px 0 0">Your developer adds a small snippet to your signup page. Each time someone finishes a signup step, it sends one tiny event:
-        <b>your own user ID for them, the step name and the time</b>. Never names, phone numbers, emails or PAN.</p>
-      <p style="margin:8px 0 0">You sign in to a private dashboard that shows your funnel, each stuck user's ID and step, and a rescue message for each.
-        Someone counts as stuck after 30 minutes with no new step. Until then they're "in progress".</p>
-      <p class="callout" style="margin:12px 0 0"><b>It only tracks signups from the day the snippet is added.</b> People who started signing up before then won't appear. For them, export a sheet and use "I have a sheet".</p>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>See it working first</h3>
-      <p style="margin:6px 0 0">Open the <a href="demo-signup.html" target="_blank" rel="noopener">pretend signup page</a> and click through a few steps. Each click sends one event, exactly as your signup page would. Made-up users only.</p>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>Setup, step by step</h3>
-      <ol class="steps">
-        <li><b>Get your account.</b> I set up each startup's account myself; there's no public sign-up. <a href="#waitlist">Join the waitlist</a> below and I'll get in touch.<br>
-          <span class="hint">I'll ask for your signup steps in order, and the web address of your signup page. The snippet only works from addresses on your list.</span></li>
-        <li><b>Find your values.</b> Sign in to your <a href="dashboard.html">dashboard</a>. Under "Your snippet settings" you'll find your project address, public key, write key and step list. "Copy your snippet" there gives the code with your values filled in.</li>
-        <li><b>Add the snippet to your signup page.</b> Once, on the page:
-          <pre class="code" id="codeInit"></pre>
-          Then, each time a user really finishes a step, with <b>your own internal user ID</b> for them (the same on every device) and the step name spelled exactly as in your list:
-          <pre class="code" id="codeTrack"></pre>
-          <span class="hint">IDs can be letters, digits, - or _, up to 64 characters. If yours are long numbers (10 digits or more), add a prefix such as <code>cust_</code>. Never send a name, phone, email or PAN; the snippet refuses them.</span></li>
-        <li><b>Check that the first step arrived.</b> Do a test signup on your live page with a test ID such as <code>test_001</code>. Open your dashboard: within about 20 seconds <code>test_001</code> shows under "In progress".<br>
-          <span class="hint">Not there? Run this in the browser console on your signup page; the reply says what's wrong: <code>Rescuer.track("test_001", "your first step").then(console.log)</code>. The usual causes: the page's web address isn't on your list yet, the step name is spelled differently, or the ID looks like a phone number or email.</span></li>
-        <li><b>Download the sheet when you need it.</b> On your dashboard, "Download sheet" gives a file you can upload here under "I have a sheet". Your steps fill in by themselves.</li>
-      </ol>
-      <div class="sample-row">
-        <button id="copyDev" class="primary" type="button">Copy instructions for your developer</button>
-        <span class="hint" style="margin:0">Plain text with placeholders. Your own values are on your dashboard.</span>
+<section class="story" id="story" aria-label="A sample app's onboarding, told as you scroll">
+  <div class="stage" id="stage">
+    <canvas id="crowd" aria-hidden="true"></canvas>
+    <div class="prog" id="prog"></div>
+    <div class="col">
+      <div class="capstack" id="caps">
+        <div class="intro" data-k="0">
+          <h1 id="h1">See exactly where people drop off in your onboarding.</h1>
+          <p class="sub">The first 5 minutes decide whether a user stays or leaves.</p>
+          <div><a class="go" href="#waitlist" data-join>Join the waitlist<span class="arr" aria-hidden="true">→</span></a></div>
+          <p class="hint"><span><b aria-hidden="true">↓</b> Scroll to see what happens</span><a href="try.html?sample=app">Try it with sample data</a></p>
+        </div>
+        <div class="cap off" data-k="1"><span class="n">1 of 4</span><h2>Every dot is a person signing up.</h2><p>240 people in a sample app, going through four steps.</p></div>
+        <div class="cap off" data-k="2"><span class="n">2 of 4</span><h2>113 get stuck. 61 of them just before “Profile completed”.</h2><p>They stop, and usually nobody notices.</p></div>
+        <div class="cap off" data-k="3"><span class="n">3 of 4</span><h2>Each one gets a ready message that names their step.</h2><p>Written for that person, ready to copy.</p></div>
+        <div class="cap off" data-k="4"><span class="n">4 of 4</span><h2>You send it. Some come back and finish.</h2><p>Messages are drafts. You always send them yourself.</p></div>
+      </div>
+      <div class="msgcard off" id="card" aria-hidden="true">
+        <div class="mh"><b>u_k29xq</b><span class="pill red">Profile completed</span></div>
+        <div id="cardText"></div>
       </div>
     </div>
-
-    <div class="card" id="waitlist" style="margin-bottom:16px;scroll-margin-top:12px">
-      <h3>Join the waitlist</h3>
-      <p class="hint" style="margin:4px 0 0">I'm setting up startups one at a time. Leave your details and I'll get in touch. The samples and sheet upload stay open to everyone, no sign-up needed.</p>
-      <iframe id="waitlistFrame" src="waitlist.html" title="Join the waitlist form" loading="lazy"></iframe>
+    <div class="field" id="field">
+      <div class="gate" id="g0"><b>Account created</b><span class="cnt"><span id="c0">0</span><span class="rw"> reached</span></span></div>
+      <div class="gate" id="g1"><b>Email verified</b><span class="cnt"><span id="c1">0</span><span class="rw"> reached</span></span><br><span class="stuckTag off" id="s1"><span id="sn1">0</span> stuck</span></div>
+      <div class="gate" id="g2"><b>Profile completed</b><span class="cnt"><span id="c2">0</span><span class="rw"> reached</span></span><br><span class="stuckTag off" id="s2"><span id="sn2">0</span> stuck</span></div>
+      <div class="gate" id="g3"><b>First project created</b><span class="cnt"><span id="c3">0</span><span class="rw"> reached</span></span><br><span class="stuckTag off" id="s3"><span id="sn3">0</span> stuck</span></div>
+      <div class="gate" id="g4"><b>Finished</b><span class="cnt"><span id="c4">0</span><span class="rw"> people</span></span><br><span class="backTag off" id="bk">+<span id="bn">0</span> came back</span></div>
+      <span class="sampleTag">Sample data</span>
     </div>
-  </section>
-
-  <div id="sheetView">
-
-  <div class="card" style="margin-bottom:16px">
-    <label for="steps"><b>Your signup steps, in order</b></label>
-    <div class="hint" style="margin-top:2px">One step per line, at least two, spelled as in your sheet. The last step means the person finished signing up.</div>
-    <textarea id="steps" rows="4" spellcheck="false" aria-describedby="stepsError"></textarea>
-    <div class="sample-row">
-      <span class="hint" style="margin:0">Ready-made lists:</span>
-      <button id="useGaming" type="button">Gaming app</button>
-      <button id="useFintech" type="button">Fintech app</button>
-    </div>
-    <p id="stepsError" class="err hidden" style="margin-bottom:0"></p>
   </div>
+</section>
 
-  <div class="card">
-    <label id="drop">
-      <input id="file" type="file" accept=".csv,text/csv" hidden>
-      <div><b>Choose a CSV file</b> or drop it here</div>
-      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>link</code>, <code>do_not_contact</code>, <code>status</code>.<br>
-      The file is read in this browser tab only. It is not uploaded anywhere.</div>
-      <div class="hint"><b>Use a freshly exported sheet.</b> Anyone who finished a step after the export will still show as stuck.</div>
-    </label>
-    <div class="sample-row">
-      <button id="sample" class="primary" type="button">Try the gaming sample</button>
-      <button id="sampleFintech" type="button">Try the fintech sample</button>
-      <span class="hint" style="margin:0">Made-up people. Nothing real.</span>
+<section class="dashsec wrap" aria-labelledby="dashTitle">
+  <h2 class="big rv" id="dashTitle">Everything above, on one screen.</h2>
+  <p class="lead rv">This is the dashboard you get: where people stop, and a message for each one.</p>
+  <div class="dash rv" role="group" aria-label="Sample dashboard with made-up data">
+    <div class="dtop"><span class="t">Your dashboard</span><span class="tag">Sample data</span></div>
+    <div class="din">
+      <h3>Sample app</h3><p class="sum">240 users · 97 finished · 113 stuck · 30 in progress</p>
+      <div class="fh"><span>Step</span><span class="num">Reached</span><span></span><span class="num">Stuck before</span></div>
+      <div class="fr"><span>Account created</span><span class="num">240</span><span class="bw"><i style="width:100%"></i></span><span class="num"></span></div>
+      <div class="fr"><span>Email verified</span><span class="num">198</span><span class="bw"><i style="width:82.5%"></i></span><span class="num">34</span></div>
+      <div class="fr stuck"><span><span class="sname">Profile completed</span></span><span class="num">125</span><span class="bw"><i style="width:52.1%"></i></span><span class="num">61</span></div>
+      <div class="fr"><span>First project created</span><span class="num">97</span><span class="bw"><i style="width:40.4%"></i></span><span class="num">18</span></div>
+      <div class="callout">Biggest drop-off: Profile completed. 61 stuck users stopped just before it.</div>
+      <h4>Stuck users and rescue messages</h4>
+      <div class="sr"><div class="sidp"><span class="sid">u_k29xq</span><span class="pill red">Profile completed</span></div>
+        <p class="msg">Hi, thanks for starting your onboarding. You've done "Email verified", and the next step is "Profile completed". If you've already done this, please ignore this message. Pick up where you left off: [link]</p>
+        <div><button class="copy" type="button" data-copy>Copy</button></div></div>
+      <div class="sr"><div class="sidp"><span class="sid">u_5mt2p</span><span class="pill">Email verified</span></div>
+        <p class="msg">Hi, thanks for starting your onboarding. You've done "Account created", and the next step is "Email verified". If you've already done this, please ignore this message. Pick up where you left off: [link]</p>
+        <div><button class="copy" type="button" data-copy>Copy</button></div></div>
+      <div class="sr"><div class="sidp"><span class="sid">u_83jd1</span><span class="pill">First project created</span></div>
+        <p class="msg">Hi, thanks for starting your onboarding. You've done "Profile completed", and the last step is "First project created". If you've already done this, please ignore this message. Finish here: [link]</p>
+        <div><button class="copy" type="button" data-copy>Copy</button></div></div>
     </div>
-    <p id="error" class="err hidden"></p>
   </div>
+</section>
 
-  <section id="results" class="hidden">
-    <h2>Funnel</h2>
-    <div class="card">
-      <p id="fileinfo" class="hint" style="margin-top:0"></p>
-      <p id="stepnote" class="hint hidden" style="margin-top:0"></p>
-      <table id="funnel"><thead><tr><th>Step</th><th class="num">Reached</th><th></th><th class="num">Lost before</th></tr></thead><tbody></tbody></table>
-      <div id="worst" class="callout"></div>
-    </div>
-
-    <h2>Stuck users and rescue messages</h2>
-    <div class="card">
-      <div class="row-actions">
-        <button id="download">Download as CSV</button>
-        <span class="hint" style="margin:0;align-self:center">This file has customer names. Share it carefully.</span>
-      </div>
-      <p class="hint" style="margin-top:0">Drafts only. Review each message before you send it yourself.</p>
-      <table id="stuck"><thead><tr><th>Name</th><th>Stuck at</th><th>Rescue message</th><th></th></tr></thead><tbody></tbody></table>
-    </div>
-
-    <div id="others"></div>
-  </section>
+<section class="join wrap" id="waitlist" aria-labelledby="wlTitle">
+  <div class="formcard rv">
+    <h2 id="wlTitle">Join the waitlist</h2>
+    <iframe id="waitlistFrame" src="waitlist.html?theme=light" title="Join the waitlist form"></iframe>
   </div>
+</section>
 </main>
+<footer><div class="wrap">Onboarding Rescuer. Drafts only: you always send the messages yourself.</div></footer>
 
 <script>
 "use strict";
-
-// Ready-made step lists. People can also type their own (any number of steps from two up).
-// A user is "stuck at" the first step they have not completed. The last step means finished.
-const READY = {
-  gaming:  { label: "gaming app",  steps: ["account created", "username chosen", "first game played"] },
-  fintech: { label: "fintech app", steps: ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"] },
-};
-let STEPS = READY.gaming.steps.slice();
-
-// Fintech only: how a step is shown in "Stuck at", and one written-out message per step.
-// These are used only when the step list is exactly the fintech list, because they mention the earlier steps.
-const STUCK_LABELS = {
-  "phone verified": "phone verification",
-  "PAN entered":    "PAN entry",
-  "KYC selfie":     "KYC selfie",
-  "bank linked":    "bank linking",
-};
-// {hi} is "Hi Name," or "Hi,". {link} is the user's link or [link]. {done} is their last finished step, {next} the one they're stuck at.
-const IGNORE = "If you've already done this, please ignore this message.";
-const TEMPLATES = {
-  "phone verified": "{hi} your account is set up. The next step is verifying your phone number with a one-time code. " + IGNORE + " Pick up where you left off: {link}",
-  "PAN entered":    "{hi} your phone is verified. The next step is entering your PAN, so keep your PAN card handy. " + IGNORE + " Pick up where you left off: {link}",
-  "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. " + IGNORE + " Pick up where you left off: {link}",
-  "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. " + IGNORE + " Finish here: {link}",
-};
-// Any other step list: general wording that names the step they finished and the one they're stuck at.
-const GENERAL = '{hi} thanks for starting your signup. You\'ve done "{done}", and the next step is "{next}". ' + IGNORE + " Pick up where you left off: {link}";
-const GENERAL_LAST = '{hi} thanks for starting your signup. You\'ve done "{done}", and the last step is "{next}". ' + IGNORE + " Finish here: {link}";
-// If the last step is only a marker like "done", people at the step before it may have finished; they go to "Needs checking".
-const FINISH_MARKERS = ["done", "finished", "complete", "completed", "signup complete", "signup completed", "signed up"];
-
-// Made-up people for the sample buttons. Nothing real.
-const SAMPLE_GAMING = "name,email,last_step\nAarav,aarav@example.com,account created\nMeera,meera@example.com,username chosen\nKabir,kabir@example.com,account created\nZoya,zoya@example.com,first game played\nRhea,rhea@example.com,username chosen\nTara,tara@example.com,account created\n";
-const SAMPLE_CSV = "name,phone,email,last_step\nAsha,+91 90000 00101,asha@example.com,account created\nSana,+91 90000 00102,sana@example.com,PAN entered\nVikram,+91 90000 00103,vikram@example.com,KYC selfie\nPriya,+91 90000 00104,priya@example.com,KYC selfie\nDev,+91 90000 00105,dev@example.com,done\n";
-
 const $ = (id) => document.getElementById(id);
-const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
-const sameList = (a, b) => a.length === b.length && a.every((x, i) => norm(x) === norm(b[i]));
-const isFintech = () => sameList(STEPS, READY.fintech.steps);
-const stuckLabel = (step) => (isFintech() && STUCK_LABELS[step]) || step;
-let STEP_BY_KEY = {};
-function setSteps(list) { STEPS = list.slice(); STEP_BY_KEY = Object.fromEntries(STEPS.map((s, i) => [norm(s), i])); }
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const ease = (x) => (x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+function seeded(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// Reads the step box: one step per line (or one line separated by commas). Returns { steps } or { problem }.
-function readSteps(text) {
-  let lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 1 && lines[0].includes(",")) lines = lines[0].split(",").map((l) => l.trim()).filter(Boolean);
-  const steps = [], seen = new Set();
-  for (const raw of lines) {
-    const step = raw.replace(/\s+/g, " ");
-    if (step.length > 60) return { problem: `"${step.slice(0, 30)}…" is too long for a step name. Keep each step under 60 characters.` };
-    if (seen.has(norm(step))) return { problem: `"${step}" is in the step list twice. List each step once, in order.` };
-    seen.add(norm(step)); steps.push(step);
-  }
-  if (steps.length < 2) return { problem: "Type at least two signup steps, one per line: the first step and the one that means they finished." };
-  if (steps.length > 30) return { problem: "That's more than 30 steps. Combine some so the list has 30 or fewer." };
-  return { steps };
-}
-const showSteps = (list) => { $("steps").value = list.join("\n"); $("stepsError").classList.add("hidden"); };
-// ----- "I don't have a sheet": the setup guide. Placeholders only; each startup's own values are on its dashboard.
-const here = (f) => { try { return new URL(f, location.href).href; } catch (e) { return f; } };
-const CODE_INIT = () => `<script src="${here("rescuer.js")}"></` + `script>
-<script>
-  Rescuer.init({
-    url: "YOUR_PROJECT_ADDRESS",
-    anonKey: "YOUR_PUBLIC_KEY",
-    writeKey: "YOUR_WRITE_KEY"
-  });
-</` + `script>`;
-const CODE_TRACK = `Rescuer.track(internalUserId, "STEP_NAME");`;
-const DEV_INSTRUCTIONS = () => `Signup Rescuer: adding the tracking snippet to our signup page
-
-What it does: each time a user finishes a signup step, it sends one small event with three things: our own internal user ID for them, the step name and the time. Nothing else. Never names, phone numbers, emails or PAN (it refuses them). The keys below can only add events; they can't read anything.
-
-Our own values: sign in to our Signup Rescuer dashboard (${here("dashboard.html")}) and look under "Your snippet settings" for the project address, public key, write key and our step list. Replace each placeholder below with ours. "Copy your snippet" on the dashboard gives this code with our values already filled in.
-
-1. Add once to the signup page (or every page of the signup flow):
-
-${CODE_INIT()}
-
-2. Each time a user really finishes a step (for example after the server confirms it), call:
-
-${CODE_TRACK}
-
-- internalUserId: the ID our own database uses for this user, the same on every device. Letters, digits, - or _, up to 64 characters. If our IDs are long numbers (10 digits or more), add a prefix such as "cust_". Never a name, phone, email or PAN.
-- STEP_NAME: exactly as spelled in our step list on the dashboard.
-- Sending the same step twice is fine. It returns a promise of { ok, error } and never throws, so it can't break signup.
-
-3. Check the first step arrived: do a test signup on the live page with a test ID such as test_001. Within about 20 seconds test_001 shows under "In progress" on the dashboard. If not, run this in the browser console on the signup page and read the reply:
-Rescuer.track("test_001", "STEP_NAME").then(console.log)
-Usual causes: the page's web address isn't on our allowed list yet, the step name is spelled differently, or the ID looks like a phone number or email.
-
-Note: it only tracks signups from the day it's added. Someone counts as stuck after 30 minutes with no new step. The dashboard's "Download sheet" gives a file that works on the upload page (${here("")}).`;
-
-function showView(noSheet) {
-  $("guideView").classList.toggle("hidden", !noSheet); $("sheetView").classList.toggle("hidden", noSheet);
-  $("chooseSheet").setAttribute("aria-pressed", String(!noSheet)); $("chooseNoSheet").setAttribute("aria-pressed", String(noSheet));
-}
-$("codeInit").textContent = CODE_INIT(); $("codeTrack").textContent = CODE_TRACK;
-$("chooseSheet").addEventListener("click", () => { showView(false); try { history.replaceState(null, "", "#"); } catch (e) {} });
-$("chooseNoSheet").addEventListener("click", () => { showView(true); try { history.replaceState(null, "", "#no-sheet"); } catch (e) {} });
-$("copyDev").addEventListener("click", () => {
-  const b = $("copyDev"), done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy instructions for your developer"), 1800); };
-  try { navigator.clipboard.writeText(DEV_INSTRUCTIONS()).then(() => done("Copied"), () => done("Couldn't copy. Select the text above instead.")); }
-  catch (e) { done("Couldn't copy. Select the text above instead."); }
+// ---------- 240 people: the same made-up numbers as the sample dashboard ----------
+// Steps: Account created → Email verified → Profile completed → First project created (= finished).
+// 97 finish. Stuck: 34 before "Email verified", 61 before "Profile completed", 18 before "First project created".
+// 30 are still in progress (8, 12 and 10 between the steps).
+const GATES = [0.12, 0.31, 0.5, 0.69], FIN = 0.86;
+const R = seeded(240), people = [];
+const fates = [].concat(Array(97).fill("fin"), Array(34).fill("st1"), Array(61).fill("st2"), Array(18).fill("st3"), Array(8).fill("pr0"), Array(12).fill("pr1"), Array(10).fill("pr2"));
+for (let i = fates.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [fates[i], fates[j]] = [fates[j], fates[i]]; }
+fates.forEach((fate) => {
+  const q = { fate, v: 0.04 + R() * 0.92, u0: 0.005 + R() * 0.1, d: R(), d2: R(), e: R(), ph: R() * 6.28, st: fate.startsWith("st") ? +fate[2] : 0 };
+  q.stop = fate === "fin" ? FIN + 0.02 + R() * 0.11
+         : q.st ? GATES[q.st] - 0.02 - Math.pow(R(), 1.6) * 0.11
+         : GATES[+fate[2]] + 0.03 + R() * 0.13;
+  people.push(q);
 });
-// The waitlist form lives in its own small page (waitlist.html); it tells us its height so it never scrolls inside.
-const goToWaitlist = () => { showView(true); const w = $("waitlist"); w.scrollIntoView && w.scrollIntoView({ block: "start" }); };
-$("toWaitlist").addEventListener("click", (e) => { e.preventDefault(); goToWaitlist(); try { history.replaceState(null, "", "#waitlist"); } catch (x) {} });
-if (typeof window !== "undefined" && window.addEventListener) {
-  window.addEventListener("message", (e) => {
-    if (e.origin !== location.origin || e.source !== $("waitlistFrame").contentWindow) return;
-    const h = Number(e.data && e.data.waitlistHeight);
-    if (h > 40 && h < 3000) $("waitlistFrame").style.height = Math.ceil(h) + "px";
+// Some of the stuck come back after the message (about a third); the rest stay stuck.
+const stuckOnes = people.filter((q) => q.st);
+stuckOnes.forEach((q, i) => { q.back = i % 3 === 0; q.fin = FIN + 0.02 + R() * 0.11; q.d4 = R(); });
+const hero = stuckOnes.find((q) => q.st === 2); hero.back = true; hero.v = 0.5;   // u_k29xq, the one in the message card
+
+// ---------- layout: the crowd flows left to right on wide screens, top to bottom on tall ones ----------
+const cv = $("crowd"), g = cv.getContext("2d"), stage = $("stage"), field = $("field");
+let W = 0, H = 0, wide = true, F = { l: 0, t: 0, w: 1, h: 1 }, FR = null, dpr = 1, dotR = 3;
+function layout() {
+  dpr = Math.min(devicePixelRatio || 1, 2); W = stage.clientWidth; H = stage.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const sr = stage.getBoundingClientRect(), fr = field.getBoundingClientRect();
+  FR = { l: fr.left - sr.left, t: fr.top - sr.top, w: fr.width, h: fr.height };
+  wide = getComputedStyle(stage).gridTemplateColumns.split(" ").length > 1; field.classList.toggle("wide", wide);
+  if (wide) F = { l: FR.l + 16, t: FR.t + 86, w: FR.w - 40, h: FR.h - 86 - 50 };
+  else F = { l: FR.l + 16, t: FR.t + 14, w: FR.w * 0.5 - 16, h: FR.h - 14 - 36 };
+  const LINES = [...GATES, FIN], gapPx = (GATES[1] - GATES[0]) * F.w;
+  field.classList.toggle("tight", wide ? gapPx < 140 : FR.w * 0.46 < 170);
+  let prevRight = -1e9, lowest = 0;
+  LINES.forEach((u, i) => {
+    const el = $("g" + i), [x] = pt(u, 0);
+    if (wide) {   // labels sit above their step line; long names wrap so they never run into the next one
+      el.style.whiteSpace = "nowrap"; el.style.width = "";
+      if (el.offsetWidth > gapPx - 10) { el.style.whiteSpace = "normal"; el.style.width = (gapPx - 10) + "px"; }
+      let left = Math.max(x - FR.l - 2, prevRight + 10);
+      left = Math.min(left, FR.w - 10 - el.offsetWidth);
+      el.style.left = left + "px"; el.style.top = "14px"; prevRight = left + el.offsetWidth;
+      lowest = Math.max(lowest, 14 + el.offsetHeight);
+    } else { el.style.whiteSpace = "normal"; el.style.width = (FR.w * 0.46 - 14) + "px"; el.style.left = (FR.w * 0.53) + "px"; }
   });
-  window.addEventListener("hashchange", () => { if (location.hash === "#waitlist") goToWaitlist(); else if (location.hash === "#no-sheet") showView(true); });
+  if (wide) {
+    for (let i = LINES.length - 2; i >= 0; i--) {   // if the last ones were pushed in from the edge, push the earlier ones left too
+      const a = $("g" + i), b = $("g" + (i + 1)), over = a.offsetLeft + a.offsetWidth + 10 - b.offsetLeft;
+      if (over > 0) a.style.left = (a.offsetLeft - over) + "px";
+    }
+    F.t = FR.t + lowest + 22; F.h = FR.h - lowest - 22 - 50;   // the crowd starts under the tallest label
+  } else LINES.forEach((u, i) => { $("g" + i).style.top = (pt(u, 0)[1] - FR.t + 4) + "px"; });
+  dotR = Math.max(2.2, Math.min(3.4, Math.sqrt(F.w * F.h / 240) / 6.2));
+  placeCard();
+  draw(performance.now());
 }
-if (typeof location !== "undefined" && location.hash === "#no-sheet") showView(true);
-if (typeof location !== "undefined" && location.hash === "#waitlist") { goToWaitlist(); setTimeout(goToWaitlist, 400); }
+const pt = (u, v) => (wide ? [F.l + u * F.w, F.t + v * F.h] : [F.l + v * F.w, F.t + u * F.h]);
 
-let lastFile = null;          // the sheet on screen, kept in this tab's memory only, so editing the steps can redo the results
-let lastRows = [];
-
-// Minimal CSV parser: handles quoted fields, commas and newlines inside quotes, and "" escapes.
-// Returns [{cells, num}], where num is the row number as a spreadsheet would show it.
-function parseCSV(text) {
-  const rows = []; let row = []; let field = ""; let q = false; let num = 1;
-  text = text.replace(/^﻿/, "");
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') q = false;
-      else field += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); field = "";
-      if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
-      row = []; num++;
-    } else field += c;
+// ---------- scroll progress ----------
+let p = 0;
+function readScroll() {
+  const s = $("story"), r = s.getBoundingClientRect(), total = s.offsetHeight - stage.offsetHeight;
+  p = clamp(-r.top / Math.max(1, total));
+}
+const phase = (a, b) => clamp((p - a) / (b - a));
+let capNow = -1;
+function placeCard() {
+  const c = $("card"), cs = $("caps"), cap = [3, 4].map((k) => cs.querySelector(`[data-k="${k}"]`)).sort((x, y) => y.offsetHeight - x.offsetHeight)[0];
+  c.style.left = cs.offsetLeft + "px"; c.style.width = Math.min(420, cs.offsetWidth) + "px";
+  c.style.top = (cs.offsetTop + cap.offsetHeight + (wide ? 22 : 12)) + "px";
+}
+function captions() {
+  const k = p < 0.07 ? 0 : p < 0.34 ? 1 : p < 0.53 ? 2 : p < 0.75 ? 3 : 4;
+  if (k !== capNow) {
+    [...$("caps").children].forEach((c) => { const ck = +c.dataset.k; c.classList.toggle("off", ck > k); c.classList.toggle("gone", ck < k); c.setAttribute("aria-hidden", ck === k ? "false" : "true"); });
+    capNow = k;
   }
-  row.push(field);
-  if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
-  return rows;
-}
-
-// "Asha Rao" -> "Asha"; "Rao, Asha" -> "Asha". Stray punctuation is dropped.
-function firstName(name) {
-  const given = name.includes(",") ? name.slice(name.indexOf(",") + 1) : name;
-  return (given.trim().split(/\s+/)[0] || "").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+  $("prog").style.width = (p * 100).toFixed(2) + "%";
 }
 
-function showError(msg) { $("error").textContent = msg; $("error").classList.remove("hidden"); $("results").classList.add("hidden"); }
-
-function cell(tr, text, cls) { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
-
-function message(next, done, first, link) {
-  const hi = first ? `Hi ${first},` : "Hi,";
-  const template = (isFintech() && TEMPLATES[next]) || (next === STEPS[STEPS.length - 1] ? GENERAL_LAST : GENERAL);
-  return template.replace("{hi}", hi).replace("{done}", done).replace("{next}", next).replace("{link}", link || "[link]");
-}
-
-const NOT_A_SHEET = "This file doesn't look like a sheet. Save your signup list as a CSV file (in Excel or Google Sheets: File → Download or Save As → CSV) and upload that.";
-
-// fresh: a newly chosen sheet (it may bring its own step list). Otherwise the same sheet again after the steps were edited.
-function analyse(text, fileName, fresh = true) {
-  lastFile = { text, fileName };
-  $("error").classList.add("hidden"); $("stepnote").classList.add("hidden");
-  const typed = readSteps($("steps").value);
-  if (typed.problem) return showError("Fix the step list first: " + typed.problem);
-  setSteps(typed.steps);
-  if (!text.trim()) return showError("That file is empty.");
-  // An image, PDF or other non-text file turns into unreadable characters when read as text.
-  const sampleText = text.slice(0, 2000);
-  const junk = (sampleText.match(/[\u0000-\u0008\u000E-\u001F\uFFFD]/g) || []).length;
-  if (junk > 0) return showError(NOT_A_SHEET);
-  const table = parseCSV(text);
-  // A sheet's first row names at least two columns (e.g. name, last_step).
-  if (table[0].cells.filter((c) => c.trim()).length < 2) return showError(NOT_A_SHEET);
-  if (table.length < 2) return showError("That sheet has a header row but no people in it.");
-
-  const header = table[0].cells.map(norm);
-  const col = (name) => header.indexOf(name);
-  const iName = col("name"), iStep = col("last step"), iLink = col("link"), iDnc = col("do not contact");
-  const iPhone = col("phone"), iEmail = col("email"), iUser = col("user id"), iStatus = col("status");
-  const iStepList = col("step list");
-  let stepNote = "";
-  if (fresh && iStepList >= 0) {
-    // A sheet from the dashboard's "Download sheet" carries its startup's step list, in order.
-    const lists = [...new Set(table.slice(1).map((r) => (r.cells[iStepList] || "").trim()).filter(Boolean))];
-    if (lists.length > 1) return showError("The step_list column isn't the same in every row, so I can't tell the order of the steps. Download the sheet again or remove that column.");
-    if (lists.length === 1) {
-      const fromSheet = readSteps(lists[0].split(/\s*>\s*/).join("\n"));
-      if (fromSheet.problem) return showError("The sheet's step_list column can't be used: " + fromSheet.problem);
-      if (!sameList(fromSheet.steps, STEPS)) { setSteps(fromSheet.steps); showSteps(STEPS); stepNote = "Using the step list saved in this sheet: " + STEPS.join(" → ") + "."; }
-    }
-  } else if (fresh && iStep >= 0) {
-    // The box still holds a ready-made list, but the sheet's steps fit the other one better: switch, and say so.
-    const current = Object.values(READY).find((r) => sameList(r.steps, STEPS));
-    if (current) {
-      const fit = (list) => { const keys = new Set(list.map(norm)); return table.slice(1).filter((r) => keys.has(norm(r.cells[iStep]))).length; };
-      const better = Object.values(READY).filter((r) => r !== current && fit(r.steps) > fit(current.steps))
-                                         .sort((a, b) => fit(b.steps) - fit(a.steps))[0];
-      if (better) { setSteps(better.steps); showSteps(STEPS); stepNote = `This sheet's steps match the ${better.label} list, so I'm using it. Change the steps above if that's wrong.`; }
-    }
-  }
-  if (iStep < 0) {
-    const found = table[0].cells.map((c) => c.trim()).filter(Boolean).join(", ");
-    return showError(`This sheet has no "last step" column, so I can't tell where anyone stopped. ` +
-      `Its first row has: ${found}. Add a column called last_step with one of these in each row: ${STEPS.join(", ")}.`);
-  }
-
-  const users = [], unreadable = [], dupes = [], noContact = [];
-  const byKey = new Map();
-  for (const { cells: r, num } of table.slice(1)) {
-    const get = (i) => (i >= 0 ? (r[i] || "").trim() : "");
-    const name = get(iName) || get(iUser), raw = get(iStep), email = get(iEmail), phone = get(iPhone), uid = get(iUser);
-    const who = `Row ${num} (${name || "no name"})`;
-    const width = r.length - [...r].reverse().findIndex((c) => c.trim() !== "");   // ignore empty cells at the end
-    if (width > header.length || r.length < header.length) {
-      unreadable.push(`Row ${num}: it has ${width > header.length ? width : r.length} columns but the header has ${header.length}, so I left it out rather than guess. A name with a comma in it needs quotes around it.`);
-      continue;
-    }
-    if (!raw) { unreadable.push(`${who}: the last step is blank.`); continue; }
-    const idx = STEP_BY_KEY[norm(raw)];
-    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't in your step list, so I left it out rather than guess.`); continue; }
-
-    // The same person is someone with the same email, or else the same phone, or else (with neither) the same name.
-    // A user_id column (from the dashboard's "Download sheet") identifies people directly.
-    const key = uid ? "u:" + uid : email ? "e:" + email.toLowerCase() : phone ? "p:" + phone.replace(/\D/g, "") : name ? "n:" + norm(name) : "row:" + num;
-    const seen = byKey.get(key);
-    if (seen) {
-      seen.rows.push(num);
-      if (seen.idx !== idx) seen.conflict = true;
-      if (!seen.names.has(norm(name))) { seen.names.add(norm(name)); seen.allNames.push(name || "no name"); seen.nameConflict = true; }
-      continue;
-    }
-    const u = {
-      key, name, first: iName >= 0 ? firstName(get(iName)) : "", idx, rows: [num], conflict: false, names: new Set([norm(name)]),
-      inProgress: norm(get(iStatus)) === "in progress",
-      link: get(iLink), dnc: iDnc >= 0 && ["yes", "true", "1", "y"].includes(norm(r[iDnc])),
-      noContact: (iPhone >= 0 || iEmail >= 0) && !email && !phone,
-    };
-    u.allNames = [name || "no name"];
-    byKey.set(key, u); users.push(u);
-  }
-  // Listed more than once: count once if every listing agrees; if they disagree, leave the person out rather than guess.
-  for (const u of users.filter((x) => x.rows.length > 1)) {
-    const who = `${u.name || "no name"} (rows ${u.rows.join(", ")})`;
-    const shared = u.key.startsWith("e:") ? "the same email" : u.key.startsWith("p:") ? "the same phone number" : "the same name";
-    if (u.nameConflict) {
-      dupes.push(`${u.allNames.join(" and ")} (rows ${u.rows.join(", ")}): different names with ${shared}, so I left them both out and drafted no message. Check which is right, fix the sheet and upload again.`);
-    } else {
-      dupes.push(u.conflict ? `${who}: listed with different last steps, so I left them out rather than guess. Keep one row and upload again.`
-                            : `${who}: same person, counted once.`);
-    }
-  }
-  const valid = users.filter((u) => !u.conflict && !u.nameConflict);
-  users.length = 0; users.push(...valid);
-  for (const u of users) if (u.noContact) noContact.push(`Row ${u.rows[0]} (${u.name || "no name"})`);
-  if (!users.length) {
-    return showError("I couldn't read any of the rows. " + [...unreadable, ...dupes].slice(0, 5).join(" ") +
-      (unreadable.length + dupes.length > 5 ? " …" : ""));
-  }
-
-  // Funnel: a user "reached" every step up to and including their last step.
-  const reached = STEPS.map((_, i) => users.filter((u) => u.idx >= i).length);
-  // Lost before a step: people whose last step is the one before it. Anyone marked "in progress" hasn't dropped off.
-  const lost = reached.map((n, i) => (i === 0 ? 0 : reached[i - 1] - n - users.filter((u) => u.inProgress && u.idx === i - 1).length));
-  const worst = Math.max(...lost);
-  const worstSteps = STEPS.filter((_, i) => lost[i] === worst && worst > 0);
-
-  if (stepNote) { $("stepnote").textContent = stepNote; $("stepnote").classList.remove("hidden"); }
-  const problems = unreadable.length + dupes.filter((d) => d.includes("left them")).length;
-  $("fileinfo").textContent = `${fileName} · ${users.length} ${users.length === 1 ? "person" : "people"}` +
-    (problems ? ` · ${problems} row(s) left out, see "Rows I couldn't read" below` : "") +
-    (dupes.length ? ` · someone listed more than once, see below` : "");
-  const fb = $("funnel").querySelector("tbody"); fb.innerHTML = "";
-  STEPS.forEach((s, i) => {
-    const tr = document.createElement("tr");
-    cell(tr, s); cell(tr, reached[i], "num");
-    const bar = document.createElement("div"); bar.className = "bar"; bar.style.width = (reached[i] * 100 / (reached[0] || 1)) + "%";
-    cell(tr, "").appendChild(bar);
-    cell(tr, i === 0 ? "" : lost[i], "num");
-    fb.appendChild(tr);
+// ---------- drawing ----------
+const t0 = performance.now();
+const INK = [20, 32, 53], RED = [166, 60, 42], GREY = [140, 148, 163];
+const mix = (a, b, k) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * k)).join(",")})`;
+let lastCounts = "";
+function draw(now) {
+  const time = now - t0;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const s1 = phase(0.07, 0.32), s2 = phase(0.34, 0.44), s3 = phase(0.53, 0.73), s4 = phase(0.75, 0.92);
+  const step = (x) => (calm ? (x > 0 ? 1 : 0) : x);
+  const A0 = calm ? 0.62 : 0.3 + 0.32 * (1 - Math.exp(-time / 5000));   // keeps walking slowly on the first screen
+  // the step lines
+  g.lineWidth = 1.5; g.setLineDash([4, 5]);
+  [...GATES, FIN].forEach((u, i) => {
+    g.strokeStyle = i === 4 ? "rgba(31,107,67,.45)" : "rgba(20,32,53,.28)";
+    g.beginPath();
+    if (wide) { const [x] = pt(u, 0); g.moveTo(x, F.t - 12); g.lineTo(x, F.t + F.h + 14); }
+    else { const [, y] = pt(u, 0); g.moveTo(F.l - 6, y); g.lineTo(FR.l + FR.w - 12, y); }
+    g.stroke();
   });
-  $("worst").textContent = worstSteps.length
-    ? (worstSteps.length === 1
-        ? `Biggest drop-off: ${worstSteps[0]}. ${worst} of ${users.length} users stopped just before it.`
-        : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} of ${users.length} users stopped just before each.`)
-    : "No drop-off: everyone finished.";
+  g.setLineDash([]);
+  const reached = [0, 0, 0, 0, 0], stuckN = [0, 0, 0, 0]; let back = 0;
+  const cardR = $("card").getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  const cardPt = [cardR.left - sr.left + cardR.width * 0.7, cardR.top - sr.top + 12];
+  const cardOn = s3 > 0 && p < 0.92;
+  for (let i = 0; i < people.length; i++) {
+    const q = people[i];
+    // Before any scrolling, people are already part-way through, and the group before "Profile completed" is already stuck.
+    const k1 = q.st === 2 ? 1 : (calm && s1 > 0) ? 1 : ease(clamp((Math.max(A0, s1) - q.d * 0.55) / 0.45));
+    let u = q.u0 + (q.stop - q.u0) * k1, red = 0, k4 = 0;
+    const isStuck = q.st > 0;
+    if (isStuck) {
+      red = q.st === 2 ? 1 : step(clamp((s2 - q.d2 * 0.5) / 0.5));
+      if (q.back) { k4 = step(ease(clamp((s4 - q.d4 * 0.5) / 0.5))); u = u + (q.fin - u) * k4; red *= 1 - clamp(k4 * 4); }
+    }
+    // a gentle drop-in when the page opens, a walking bob while moving, and a slow shuffle at rest
+    const intro = calm ? 1 : clamp((time - i * 3) / 700);
+    const moving = (k1 > 0 && k1 < 1) || (k4 > 0 && k4 < 1);
+    const bob = calm ? 0 : (moving ? Math.sin(time / 70 + q.ph) * 1.6 : Math.sin(time / 900 + q.ph) * 0.7);
+    let [x, y] = pt(u, q.v);
+    if (wide) y += bob; else x += bob;
+    y -= (1 - ease(intro)) * 40;
+    for (let gi = 0; gi < 4; gi++) if (u >= GATES[gi]) reached[gi]++;
+    if (u >= FIN && (q.fate === "fin" || k4 > 0.95)) reached[4]++;
+    if (isStuck && red > 0.5) stuckN[q.st]++;
+    if (k4 > 0.95) back++;
+    g.globalAlpha = intro;
+    g.fillStyle = q.fate.startsWith("pr") && k1 >= 1 ? mix(INK, GREY, 1) : mix(INK, RED, red);
+    g.beginPath(); g.arc(x, y, q === hero && red > 0.5 ? dotR * 1.5 : dotR, 0, 6.283); g.fill();
+    // envelopes fly from the message card to each stuck person; once delivered, a small ring stays around them
+    if (isStuck && cardOn) {
+      const e = step(clamp((s3 - 0.3 - q.e * 0.5) / 0.2));
+      if (e > 0 && e < 1 && red > 0.5) {
+        const ex = cardPt[0] + (x - cardPt[0]) * ease(e), ey = cardPt[1] + (y - cardPt[1]) * ease(e) - Math.sin(e * Math.PI) * 60;
+        g.globalAlpha = 1; g.fillStyle = "#fffdf8"; g.strokeStyle = "rgba(20,32,53,.8)"; g.lineWidth = 1.2;
+        g.beginPath(); g.rect(ex - 5, ey - 3.5, 10, 7); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(ex - 5, ey - 3.5); g.lineTo(ex, ey + 0.5); g.lineTo(ex + 5, ey - 3.5); g.stroke();
+      }
+      if (e >= 1 && red > 0.3) { g.globalAlpha = 0.55 * red; g.strokeStyle = "rgb(166,60,42)"; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, dotR + 3.5, 0, 6.283); g.stroke(); }
+    }
+    if (q === hero && cardOn && red > 0.5 && s3 < 0.35) {      // a line from the card to the person it's for
+      g.globalAlpha = 0.5 * clamp(s3 * 6); g.strokeStyle = "rgb(20,32,53)"; g.lineWidth = 1; g.setLineDash([3, 4]);
+      g.beginPath(); g.moveTo(cardPt[0], cardPt[1]); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    }
+  }
+  g.globalAlpha = 1;
+  // the counters next to each step
+  const counts = reached.join() + "|" + stuckN.join() + "|" + back;
+  if (counts !== lastCounts) {
+    lastCounts = counts;
+    reached.forEach((n, i) => ($("c" + i).textContent = n));
+    for (let k = 1; k <= 3; k++) { $("sn" + k).textContent = stuckN[k]; $("s" + k).classList.toggle("off", stuckN[k] === 0); }
+    $("bn").textContent = back; $("bk").classList.toggle("off", back === 0);
+  }
+  // the message card types itself out
+  $("card").classList.toggle("off", !cardOn);
+  const n = calm ? FULL.length : Math.floor(FULL.length * clamp(s3 / 0.3));
+  if (n !== typed) { typed = n; $("cardShown").textContent = FULL.slice(0, n); $("cardRest").textContent = FULL.slice(n); }
+}
+const FULL = 'Hi, thanks for starting your onboarding. You\'ve done "Email verified", and the next step is "Profile completed". If you\'ve already done this, please ignore this message. Pick up where you left off: [link]';
+$("cardText").innerHTML = '<span id="cardShown"></span><span class="ghost-t" id="cardRest"></span>';
+let typed = -1;
 
-  // Stuck users, sorted by the step they are stuck at.
-  const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
-  const needsCheck = [], skipped = [], inProgress = [];
-  const markerLast = FINISH_MARKERS.includes(norm(STEPS[STEPS.length - 1]));
-  lastRows = [];
-  users.slice().sort((a, b) => a.idx - b.idx).forEach((u) => {
-    if (u.idx === STEPS.length - 1) return;                 // finished
-    const stopped = STEPS[u.idx + 1];
-    if (u.inProgress) { inProgress.push(`${u.name || "(no name)"}: last step ${STEPS[u.idx]}`); return; }
-    if (u.idx === STEPS.length - 2 && markerLast) { needsCheck.push(u.name || "(no name)"); return; }
-    if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${stuckLabel(stopped)}`); return; }
-    const msg = message(stopped, STEPS[u.idx], u.first, u.link);
-    lastRows.push([u.name, stuckLabel(stopped), msg]);
-    const tr = document.createElement("tr");
-    cell(tr, u.name || "(no name)");
-    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = stuckLabel(stopped); st.appendChild(pill);
-    cell(tr, msg, "msg");
-    const btn = document.createElement("button"); btn.textContent = "Copy";
-    btn.onclick = () => {
-      const done = (t) => { btn.textContent = t; setTimeout(() => (btn.textContent = "Copy"), 1500); };
-      try { navigator.clipboard.writeText(msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); }
-      catch (e) { done("Press and hold the message to copy"); }
-    };
-    cell(tr, "").appendChild(btn);
-    sb.appendChild(tr);
+let on = true;
+new IntersectionObserver((es) => (on = es[0].isIntersecting)).observe(stage);
+function loop(now) {
+  if (on && !document.hidden) { readScroll(); captions(); draw(now); }
+  if (!calm) requestAnimationFrame(loop);
+}
+layout(); readScroll(); captions(); draw(performance.now());
+document.fonts && document.fonts.ready.then(layout);
+addEventListener("resize", () => { layout(); readScroll(); captions(); });
+if (calm) addEventListener("scroll", () => { readScroll(); captions(); draw(performance.now()); }, { passive: true });
+else requestAnimationFrame(loop);
+
+// ---------- everything after the story arrives as you reach it ----------
+if (!calm) {
+  document.querySelectorAll(".rv").forEach((el, i) => {
+    el.style.opacity = "0";
+    const io = new IntersectionObserver((es) => { if (!es[0].isIntersecting) return; io.disconnect(); el.style.opacity = "";
+      el.animate([{ transform: "translateY(36px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700, easing: "cubic-bezier(.2,.9,.3,1)" });
+      if (el.classList.contains("dash")) el.querySelectorAll(".bw i").forEach((b, k) => b.animate([{ width: "0%" }, { width: b.style.width }], { duration: 800, delay: 250 + k * 140, easing: "cubic-bezier(.2,.9,.3,1)", fill: "backwards" }));
+    }, { threshold: 0.15 });
+    io.observe(el);
   });
-  if (!lastRows.length) { const tr = document.createElement("tr"); const td = cell(tr, "No stuck users."); td.colSpan = 4; sb.appendChild(tr); }
-
-  const others = $("others"); others.innerHTML = "";
-  const block = (title, note, items) => {
-    if (!items.length) return;
-    const h = document.createElement("h2"); h.textContent = title; others.appendChild(h);
-    const c = document.createElement("div"); c.className = "card";
-    const p = document.createElement("p"); p.className = "hint"; p.style.marginTop = "0"; p.textContent = note; c.appendChild(p);
-    const ul = document.createElement("ul"); ul.className = "plain";
-    items.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
-    c.appendChild(ul); others.appendChild(c);
-  };
-  block("Needs checking", `Reached "${STEPS[STEPS.length - 2]}" but not marked "${STEPS[STEPS.length - 1]}". No message until someone confirms whether they finished.`, needsCheck);
-  block("Not contacted", "Marked do_not_contact, so no message.", skipped);
-  block("In progress", "Marked in progress in the sheet: still signing up, so no message yet.", inProgress);
-  block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet, or add the step to your step list, and try again. Your steps: " + STEPS.join(", ") + ".", unreadable);
-  block("Listed more than once", "Each person is counted at most once. Anyone listed twice with different details is left out until you check.", dupes);
-  block("No phone or email", "These people are counted and have a message, but the sheet has no phone or email for them, so you'll need another way to reach them.", noContact);
-
-  $("results").classList.remove("hidden");
+  // the headline arrives word by word
+  const h1 = $("h1"), text = h1.textContent; h1.setAttribute("aria-label", text); h1.textContent = "";
+  text.split(" ").forEach((w, i, a) => { const s = document.createElement("span"); s.textContent = w; s.style.display = "inline-block"; s.setAttribute("aria-hidden", "true"); h1.appendChild(s); if (i < a.length - 1) h1.appendChild(document.createTextNode(" "));
+    s.animate([{ transform: "translateY(.6em)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 600, delay: 60 + i * 50, easing: "cubic-bezier(.2,.9,.3,1)", fill: "backwards" }); });
 }
 
-function readFile(f) {
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => {
-    try { analyse(String(r.result), f.name); }
-    catch (e) { showError("Something went wrong reading this file, so nothing is shown. Check that it's a CSV sheet and try again."); }
-  };
-  r.onerror = () => showError("Couldn't read that file.");
-  r.readAsText(f);
-}
+// Copy buttons copy the sample message.
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+  const msg = b.closest(".sr").querySelector(".msg").textContent, done = (x) => { b.textContent = x; setTimeout(() => (b.textContent = "Copy"), 1500); };
+  try { navigator.clipboard.writeText(msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); } catch (e) { done("Press and hold the message to copy"); }
+}));
 
-$("file").addEventListener("change", (e) => readFile(e.target.files[0]));
-function runSample(ready, csv, label) {
-  showSteps(ready.steps);
-  try { analyse(csv, label); }
-  catch (e) { showError("Something went wrong loading the sample data."); }
-  $("results").scrollIntoView && $("results").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-$("sample").addEventListener("click", () => runSample(READY.gaming, SAMPLE_GAMING, "Gaming sample (made-up people)"));
-$("sampleFintech").addEventListener("click", () => runSample(READY.fintech, SAMPLE_CSV, "Fintech sample (made-up people)"));
-
-// Editing the steps redoes the results for the sheet already on screen.
-let stepsTimer = null;
-function stepsChanged() {
-  const r = readSteps($("steps").value);
-  $("stepsError").textContent = r.problem || ""; $("stepsError").classList.toggle("hidden", !r.problem);
-  if (!lastFile) return;
-  try { analyse(lastFile.text, lastFile.fileName, false); } catch (e) { showError("Something went wrong redoing the results."); }
-}
-$("steps").addEventListener("input", () => { clearTimeout(stepsTimer); stepsTimer = setTimeout(stepsChanged, 300); });
-$("useGaming").addEventListener("click", () => { showSteps(READY.gaming.steps); stepsChanged(); });
-$("useFintech").addEventListener("click", () => { showSteps(READY.fintech.steps); stepsChanged(); });
-showSteps(READY.gaming.steps);
-const drop = $("drop");
-["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => readFile(e.dataTransfer.files[0]));
-
-$("download").addEventListener("click", () => {
-  // A leading ' stops Excel or Sheets from running a value that starts with = + - @ as a formula.
-  const safe = (v) => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
-  const esc = (v) => { v = safe(String(v)); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const csv = [["name", "stuck_at", "rescue_message"], ...lastRows].map((r) => r.map(esc).join(",")).join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = "rescue_messages.csv"; a.click();
+// ---------- the waitlist: every "Join the waitlist" goes to the form and puts the cursor in it ----------
+const frameEl = $("waitlistFrame");
+document.querySelectorAll("[data-join]").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  $("waitlist").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  if (location.hash !== "#waitlist") history.pushState(null, "", "#waitlist");
+  setTimeout(() => { try { frameEl.contentWindow.document.getElementById("email").focus({ preventScroll: true }); } catch (err) {} }, calm ? 50 : 900);
+}));
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || e.source !== frameEl.contentWindow) return;
+  const h = Number(e.data && e.data.waitlistHeight);
+  if (h > 40 && h < 3000) frameEl.style.height = Math.ceil(h) + "px";
 });
 </script>
 </body>

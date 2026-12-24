@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Onboarding Rescuer: setup guide</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  h2 { font-size: 20px; margin: 32px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  #drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 32px; text-align: center; cursor: pointer; }
+  #funnel td:nth-child(3) { width: 40%; }
+  #drop.over { border-color: var(--accent); background: var(--soft); }
+  #drop b { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .top-row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .top-row h1 { margin-right:auto; }
+  a.waitlist-btn { display:inline-block; text-decoration:none; font-weight:600; color:var(--accent); border:1px solid var(--accent);
+                   border-radius:8px; padding:7px 12px; margin-top:4px; white-space:nowrap; }
+  a.waitlist-btn:hover { background:var(--soft); }
+  .choice { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 20px; }
+  .choice button { padding:14px 12px; border-radius:12px; font-weight:600; text-align:left; line-height:1.3; }
+  .choice button span { display:block; font-weight:400; font-size:14px; color:var(--muted); margin-top:2px; }
+  .choice button[aria-pressed="true"] { border:2px solid var(--accent); background:var(--soft); }
+  .choice button[aria-pressed="true"] span { color:var(--text); }
+  #guideView ol.steps { padding-left:20px; margin:8px 0 0; } #guideView ol.steps > li { margin-bottom:14px; }
+  #guideView h3 { margin:0 0 4px; font-size:16px; }
+  pre.code { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font-size:13px; line-height:1.45; margin:8px 0 0; white-space:pre; }
+  .placeholder { background:var(--soft); border-radius:4px; padding:0 3px; }
+  textarea#steps { display:block; width:100%; box-sizing:border-box; font:inherit; padding:8px 10px; margin-top:8px; resize:vertical;
+                   border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+  .err { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 14px; }
+  .num { text-align: right; white-space: nowrap; width: 80px; }
+  .bar { height: 14px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+  .callout { background: var(--soft); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
+  .msg { white-space: pre-wrap; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pill { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
+  .hidden { display: none; }
+  ul.plain { padding-left: 20px; margin: 4px 0; }
+  .sample-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .primary { background: var(--accent); color: #fff; border-color: var(--accent); padding: 8px 14px; }
+  .primary:hover { filter: brightness(1.08); }
+
+  /* Phones: tighter spacing, bigger tap targets, and the stuck-users table becomes one card per person. */
+  @media (max-width: 640px) {
+    main { padding: 20px 14px 48px; }
+    h1 { font-size: 24px; }
+    .card { padding: 14px; }
+    #drop { padding: 22px 12px; }
+    button { padding: 10px 14px; min-height: 44px; }
+    th, td { padding: 6px 4px; }
+    .num { width: 52px; }
+    #stuck thead { display: none; }
+    #stuck, #stuck tbody, #stuck tr, #stuck td { display: block; width: 100%; }
+    #stuck tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+    #stuck td { border: 0; padding: 3px 0; }
+    #stuck td:first-child { font-weight: 600; }
+    #stuck td:last-child button { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Onboarding Rescuer: setup guide</h1>
+  <p class="sub">For startups on the waitlist: how to track onboarding on your own site, with no exported list needed.</p>
+  <section id="guideView">
+    <div class="card" style="margin-bottom:16px">
+      <h3>How it works</h3>
+      <p style="margin:6px 0 0">Your developer adds a small snippet to your onboarding page. Each time someone finishes an onboarding step, it sends one tiny event:
+        <b>your own user ID for them, the step name and the time</b>. Never names, phone numbers, emails or PAN.</p>
+      <p style="margin:8px 0 0">You sign in to a private dashboard that shows your funnel, each stuck user's ID and step, and a rescue message for each.
+        Someone counts as stuck after 30 minutes with no new step. Until then they're "in progress".</p>
+      <p class="callout" style="margin:12px 0 0"><b>It only tracks onboarding from the day the snippet is added.</b> People who started onboarding before then won't appear. For them, export a sheet from your own system and upload it on the <a href="try.html">try page</a>.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>See it working first</h3>
+      <p style="margin:6px 0 0">Open the <a href="demo-signup.html" target="_blank" rel="noopener">pretend onboarding page</a> and click through a few steps. Each click sends one event, exactly as your onboarding page would. Made-up users only.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Setup, step by step</h3>
+      <ol class="steps">
+        <li><b>Get your account.</b> I set up each startup's account myself; you can't create one yourself. If you haven't yet, <a href="./#waitlist">join the waitlist</a> and I'll get in touch.<br>
+          <span class="hint">I'll ask for your onboarding steps in order, and the web address of your onboarding page. The snippet only works from addresses on your list.</span></li>
+        <li><b>Find your values.</b> Sign in to your <a href="dashboard.html">dashboard</a>. Under "Your snippet settings" you'll find your project address, public key, write key and step list. "Copy your snippet" there gives the code with your values filled in.</li>
+        <li><b>Add the snippet to your onboarding page.</b> Once, on the page:
+          <pre class="code" id="codeInit"></pre>
+          Then, each time a user really finishes a step, with <b>your own internal user ID</b> for them (the same on every device) and the step name spelled exactly as in your list:
+          <pre class="code" id="codeTrack"></pre>
+          <span class="hint">IDs can be letters, digits, - or _, up to 64 characters. If yours are long numbers (10 digits or more), add a prefix such as <code>cust_</code>. Never send a name, phone, email or PAN; the snippet refuses them.</span></li>
+        <li><b>Check that the first step arrived.</b> Go through onboarding once on your live page with a test ID such as <code>test_001</code>. Open your dashboard: within about 20 seconds <code>test_001</code> shows under "In progress".<br>
+          <span class="hint">Not there? Run this in the browser console on your onboarding page; the reply says what's wrong: <code>Rescuer.track("test_001", "your first step").then(console.log)</code>. The usual causes: the page's web address isn't on your list yet, the step name is spelled differently, or the ID looks like a phone number or email.</span></li>
+        <li><b>Download the sheet when you need it.</b> On your dashboard, "Download sheet" gives a file you can upload on the <a href="try.html">try page</a>. Your steps fill in by themselves.</li>
+      </ol>
+      <div class="sample-row">
+        <button id="copyDev" class="primary" type="button">Copy instructions for your developer</button>
+        <span class="hint" style="margin:0">Plain text with placeholders. Your own values are on your dashboard.</span>
+      </div>
+    </div>
+
+      </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// ----- The setup guide. Placeholders only; each startup's own values are on its dashboard.
+const here = (f) => { try { return new URL(f, location.href).href; } catch (e) { return f; } };
+const CODE_INIT = () => `<script src="${here("rescuer.js")}"></` + `script>
+<script>
+  Rescuer.init({
+    url: "YOUR_PROJECT_ADDRESS",
+    anonKey: "YOUR_PUBLIC_KEY",
+    writeKey: "YOUR_WRITE_KEY"
+  });
+</` + `script>`;
+const CODE_TRACK = `Rescuer.track(internalUserId, "STEP_NAME");`;
+const DEV_INSTRUCTIONS = () => `Onboarding Rescuer: adding the tracking snippet to our onboarding page
+
+What it does: each time a user finishes an onboarding step, it sends one small event with three things: our own internal user ID for them, the step name and the time. Nothing else. Never names, phone numbers, emails or PAN (it refuses them). The keys below can only add events; they can't read anything.
+
+Our own values: sign in to our Onboarding Rescuer dashboard (${here("dashboard.html")}) and look under "Your snippet settings" for the project address, public key, write key and our step list. Replace each placeholder below with ours. "Copy your snippet" on the dashboard gives this code with our values already filled in.
+
+1. Add once to the onboarding page (or every page of the onboarding flow):
+
+${CODE_INIT()}
+
+2. Each time a user really finishes a step (for example after the server confirms it), call:
+
+${CODE_TRACK}
+
+- internalUserId: the ID our own database uses for this user, the same on every device. Letters, digits, - or _, up to 64 characters. If our IDs are long numbers (10 digits or more), add a prefix such as "cust_". Never a name, phone, email or PAN.
+- STEP_NAME: exactly as spelled in our step list on the dashboard.
+- Sending the same step twice is fine. It returns a promise of { ok, error } and never throws, so it can't break onboarding.
+
+3. Check the first step arrived: go through onboarding once on the live page with a test ID such as test_001. Within about 20 seconds test_001 shows under "In progress" on the dashboard. If not, run this in the browser console on the onboarding page and read the reply:
+Rescuer.track("test_001", "STEP_NAME").then(console.log)
+Usual causes: the page's web address isn't on our allowed list yet, the step name is spelled differently, or the ID looks like a phone number or email.
+
+Note: it only tracks onboarding from the day it's added. Someone counts as stuck after 30 minutes with no new step. The dashboard's "Download sheet" gives a file that works on the try page (${here("try.html")}).`;
+
+$("codeInit").textContent = CODE_INIT(); $("codeTrack").textContent = CODE_TRACK;
+$("copyDev").addEventListener("click", () => {
+  const b = $("copyDev"), done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy instructions for your developer"), 1800); };
+  try { navigator.clipboard.writeText(DEV_INSTRUCTIONS()).then(() => done("Copied"), () => done("Couldn't copy. Select the text above instead.")); }
+  catch (e) { done("Couldn't copy. Select the text above instead."); }
+});
+</script>
+</body>
+</html>

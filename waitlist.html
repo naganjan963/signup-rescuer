@@ -3,16 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The waitlist form. Its own page, shown inside the home page, so the sheet upload keeps its "no network at all" lock.
+<!-- The waitlist form. Its own page, shown inside the home page; it's the only page besides the dashboard and demo that talks to the server.
      It can only send one thing: an entry to the waitlist. It can't read the list. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jrpxkrohxeszarxsrxrf.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Join the Signup Rescuer waitlist</title>
+<title>Join the Onboarding Rescuer waitlist</title>
 <style>
   :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; --ok:#1e7d3a; --oksoft:#e8f5ec; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; --ok:#7bd88f; --oksoft:#1d2a20; }
   }
+  /* On the home page the form sits on a light card, whatever the phone's dark-mode setting. */
+  :root.light { --bg:#fff; --card:#fff; --text:#1d1d1f; --muted:#5f5e5a; --line:#d9d6cc; --accent:#0b0b0c; --warn:#b3261e; --soft:#fbeeee; --ok:#1e7d3a; --oksoft:#e8f5ec; color-scheme:light; }
+  /* On the home page the form sits on a teal glass panel: light text, see-through fields. */
+  :root.glass { --bg:rgba(255,255,255,.09); --card:transparent; --text:#f2fbfc; --muted:#bfe3e8; --line:rgba(170,245,255,.38); --accent:#3ee8ff;
+                --warn:#ffd0c8; --soft:rgba(120,20,10,.35); --ok:#c9fbff; --oksoft:rgba(62,232,255,.14); color-scheme:dark; }
+  :root.glass input::placeholder, :root.glass textarea::placeholder { color:rgba(220,248,252,.55); }
+  :root.glass button { color:#03272c; font-weight:700; background:linear-gradient(180deg, #c9f8ff, #3ee8ff 70%); border-color:#3ee8ff; box-shadow:0 8px 26px -8px rgba(62,232,255,.8); }
+  :root.glass input:focus, :root.glass textarea:focus { outline-color:#bff6ff; border-color:#bff6ff; }
   html, body { margin:0; background:transparent; }
   body { font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; color:var(--text); }
   label { display:block; font-weight:600; margin-top:14px; }
@@ -43,14 +51,14 @@
   <input id="website" name="website" type="text" maxlength="200" autocomplete="url" inputmode="url" placeholder="yourstartup.com">
 
   <label for="reason">What made you want to join?</label>
-  <textarea id="reason" name="reason" required maxlength="1000" placeholder="For example: a lot of people stop halfway through our signup and we want to see who."></textarea>
+  <textarea id="reason" name="reason" required maxlength="1000" placeholder="For example: a lot of people stop halfway through our onboarding and we want to see who."></textarea>
   <div class="hint count" id="count">0 / 1000</div>
 
   <!-- Spam trap: hidden from people and screen readers. Bots that fill every field get a fake "thanks". -->
   <div class="trap" aria-hidden="true"><label for="fax">Leave this empty</label><input id="fax" name="fax" tabindex="-1" autocomplete="off"></div>
 
   <button id="send" type="submit">Join the waitlist</button>
-  <p class="hint" style="margin:10px 0 0">I'll only use these details to contact you about Signup Rescuer. Nothing else, and I never share them.</p>
+  <p class="hint" style="margin:10px 0 0">I'll only use these details to contact you about Onboarding Rescuer. Nothing else, and I never share them.</p>
   <div id="error" class="msg err hidden" role="alert"></div>
 </form>
 <div id="thanks" class="msg ok hidden" role="status" tabindex="-1"></div>
@@ -59,6 +67,10 @@
 <script src="config.js"></script>
 <script>
 "use strict";
+const THEME = new URLSearchParams(location.search).get("theme");
+if (THEME === "light" || THEME === "glass") document.documentElement.classList.add(THEME);
+// Esc inside the form closes the panel it sits in on the home page.
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && window.parent !== window) window.parent.postMessage({ waitlistEscape: true }, location.origin); });
 const $ = (id) => document.getElementById(id);
 const CFG = window.RESCUER_CONFIG || {};
 const openedAt = Date.now();
@@ -97,7 +109,7 @@ $("form").addEventListener("submit", async (ev) => {
     });
     if (r.ok) {
       $("form").classList.add("hidden");
-      $("thanks").textContent = `Thank you, you're on the waitlist. I'll be in touch at ${email} about Signup Rescuer.`;
+      $("thanks").textContent = `Thank you, you're on the waitlist. I'll be in touch at ${email} about Onboarding Rescuer.`;
       $("thanks").classList.remove("hidden"); $("thanks").focus(); reportHeight();
       return;
     }
