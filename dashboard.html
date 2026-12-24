@@ -84,8 +84,15 @@
     <div class="card"><p class="hint" id="progressNote" style="margin-top:0"></p><ul id="inprogress"></ul></div>
 
     <h2>Your snippet settings</h2>
-    <div class="card"><p class="hint" style="margin-top:0">Public write key (can only add events):</p><code id="writeKey"></code>
-      <p class="hint">Steps, in order: <span id="stepList"></span></p></div>
+    <div class="card"><p class="hint" style="margin-top:0">Your developer needs these to add the tracking snippet to your signup page. None of them is secret: together they can only add events, never read them.</p>
+      <p class="hint">Project address:</p><code id="projectUrl"></code>
+      <p class="hint">Public key:</p><code id="publicKey"></code>
+      <p class="hint">Write key (your startup's own):</p><code id="writeKey"></code>
+      <p class="hint">Steps, in order (send these names exactly): <span id="stepList"></span></p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+        <button id="copySnippet" type="button">Copy your snippet</button>
+        <span class="hint" style="margin:0">The setup code with your values filled in. Setup guide: the "I don't have a sheet" choice on the home page.</span>
+      </div></div>
   </section>
 </main>
 <script src="config.js"></script>
@@ -222,6 +229,7 @@ function render() {
   if (!progress.length) { const li = document.createElement("li"); li.textContent = "None."; ul.appendChild(li); }
 
   $("writeKey").textContent = startup.write_key; $("stepList").textContent = steps.join(" → ");
+  $("projectUrl").textContent = CFG.url; $("publicKey").textContent = CFG.anonKey;
 }
 
 function downloadSheet() {
@@ -239,6 +247,23 @@ function downloadSheet() {
 
 $("go").onclick = signIn;
 $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") signIn(); });
+// The same code as the home page's setup guide, with this startup's own values in place of the placeholders.
+function snippetText() {
+  const { startup } = current, here = new URL("rescuer.js", location.href).href;
+  return `<script src="${here}"></` + `script>
+<script>
+  Rescuer.init({ url: "${CFG.url}", anonKey: "${CFG.anonKey}", writeKey: "${startup.write_key}" });
+</` + `script>
+
+// Each time a user finishes a step (after it has really succeeded), with YOUR internal user ID for them:
+Rescuer.track(internalUserId, "${startup.steps[0]}");
+// Your steps, spelled exactly: ${startup.steps.map((x) => '"' + x + '"').join(", ")}`;
+}
+$("copySnippet").onclick = () => {
+  if (!current) return;
+  const b = $("copySnippet"), done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy your snippet"), 1500); };
+  try { navigator.clipboard.writeText(snippetText()).then(() => done("Copied"), () => done("Couldn't copy")); } catch (e) { done("Couldn't copy"); }
+};
 $("refresh").onclick = load; $("signout").onclick = signOut; $("download").onclick = downloadSheet;
 setInterval(() => { if (token) load(); }, 20000);   // keep "in progress" -> "stuck" up to date
 </script>

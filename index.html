@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The page may not send anything anywhere: no network requests, no forms, no outside files. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; frame-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Signup Rescuer</title>
 <style>
@@ -24,6 +24,21 @@
   #drop.over { border-color: var(--accent); background: var(--soft); }
   #drop b { color: var(--accent); }
   .hint { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .top-row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .top-row h1 { margin-right:auto; }
+  a.waitlist-btn { display:inline-block; text-decoration:none; font-weight:600; color:var(--accent); border:1px solid var(--accent);
+                   border-radius:8px; padding:7px 12px; margin-top:4px; white-space:nowrap; }
+  a.waitlist-btn:hover { background:var(--soft); }
+  iframe#waitlistFrame { display:block; width:100%; height:420px; border:0; margin-top:12px; background:transparent; }
+  .choice { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 20px; }
+  .choice button { padding:14px 12px; border-radius:12px; font-weight:600; text-align:left; line-height:1.3; }
+  .choice button span { display:block; font-weight:400; font-size:14px; color:var(--muted); margin-top:2px; }
+  .choice button[aria-pressed="true"] { border:2px solid var(--accent); background:var(--soft); }
+  .choice button[aria-pressed="true"] span { color:var(--text); }
+  #guideView ol.steps { padding-left:20px; margin:8px 0 0; } #guideView ol.steps > li { margin-bottom:14px; }
+  #guideView h3 { margin:0 0 4px; font-size:16px; }
+  pre.code { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font-size:13px; line-height:1.45; margin:8px 0 0; white-space:pre; }
+  .placeholder { background:var(--soft); border-radius:4px; padding:0 3px; }
   textarea#steps { display:block; width:100%; box-sizing:border-box; font:inherit; padding:8px 10px; margin-top:8px; resize:vertical;
                    border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
   .err { color: var(--warn); }
@@ -64,8 +79,61 @@
 </head>
 <body>
 <main>
-  <h1>Signup Rescuer</h1>
-  <p class="sub">Upload a list of users who started signing up. See where they dropped off, and get a rescue message for each stuck user.</p>
+  <div class="top-row">
+    <h1>Signup Rescuer</h1>
+    <a class="waitlist-btn" id="toWaitlist" href="#waitlist">Join the waitlist</a>
+  </div>
+  <p class="sub">See where people drop off during signup, and get a rescue message for each stuck user.</p>
+
+  <div class="choice" role="group" aria-label="How do you want to start?">
+    <button id="chooseSheet" type="button" aria-pressed="true">I have a sheet<span>Upload a list of signups and see results now.</span></button>
+    <button id="chooseNoSheet" type="button" aria-pressed="false">I don't have a sheet<span>Add a small snippet to your signup page instead.</span></button>
+  </div>
+
+  <section id="guideView" class="hidden">
+    <div class="card" style="margin-bottom:16px">
+      <h3>How it works without a sheet</h3>
+      <p style="margin:6px 0 0">Your developer adds a small snippet to your signup page. Each time someone finishes a signup step, it sends one tiny event:
+        <b>your own user ID for them, the step name and the time</b>. Never names, phone numbers, emails or PAN.</p>
+      <p style="margin:8px 0 0">You sign in to a private dashboard that shows your funnel, each stuck user's ID and step, and a rescue message for each.
+        Someone counts as stuck after 30 minutes with no new step. Until then they're "in progress".</p>
+      <p class="callout" style="margin:12px 0 0"><b>It only tracks signups from the day the snippet is added.</b> People who started signing up before then won't appear. For them, export a sheet and use "I have a sheet".</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>See it working first</h3>
+      <p style="margin:6px 0 0">Open the <a href="demo-signup.html" target="_blank" rel="noopener">pretend signup page</a> and click through a few steps. Each click sends one event, exactly as your signup page would. Made-up users only.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Setup, step by step</h3>
+      <ol class="steps">
+        <li><b>Get your account.</b> I set up each startup's account myself; there's no public sign-up. <a href="#waitlist">Join the waitlist</a> below and I'll get in touch.<br>
+          <span class="hint">I'll ask for your signup steps in order, and the web address of your signup page. The snippet only works from addresses on your list.</span></li>
+        <li><b>Find your values.</b> Sign in to your <a href="dashboard.html">dashboard</a>. Under "Your snippet settings" you'll find your project address, public key, write key and step list. "Copy your snippet" there gives the code with your values filled in.</li>
+        <li><b>Add the snippet to your signup page.</b> Once, on the page:
+          <pre class="code" id="codeInit"></pre>
+          Then, each time a user really finishes a step, with <b>your own internal user ID</b> for them (the same on every device) and the step name spelled exactly as in your list:
+          <pre class="code" id="codeTrack"></pre>
+          <span class="hint">IDs can be letters, digits, - or _, up to 64 characters. If yours are long numbers (10 digits or more), add a prefix such as <code>cust_</code>. Never send a name, phone, email or PAN; the snippet refuses them.</span></li>
+        <li><b>Check that the first step arrived.</b> Do a test signup on your live page with a test ID such as <code>test_001</code>. Open your dashboard: within about 20 seconds <code>test_001</code> shows under "In progress".<br>
+          <span class="hint">Not there? Run this in the browser console on your signup page; the reply says what's wrong: <code>Rescuer.track("test_001", "your first step").then(console.log)</code>. The usual causes: the page's web address isn't on your list yet, the step name is spelled differently, or the ID looks like a phone number or email.</span></li>
+        <li><b>Download the sheet when you need it.</b> On your dashboard, "Download sheet" gives a file you can upload here under "I have a sheet". Your steps fill in by themselves.</li>
+      </ol>
+      <div class="sample-row">
+        <button id="copyDev" class="primary" type="button">Copy instructions for your developer</button>
+        <span class="hint" style="margin:0">Plain text with placeholders. Your own values are on your dashboard.</span>
+      </div>
+    </div>
+
+    <div class="card" id="waitlist" style="margin-bottom:16px;scroll-margin-top:12px">
+      <h3>Join the waitlist</h3>
+      <p class="hint" style="margin:4px 0 0">I'm setting up startups one at a time. Leave your details and I'll get in touch. The samples and sheet upload stay open to everyone, no sign-up needed.</p>
+      <iframe id="waitlistFrame" src="waitlist.html" title="Join the waitlist form" loading="lazy"></iframe>
+    </div>
+  </section>
+
+  <div id="sheetView">
 
   <div class="card" style="margin-bottom:16px">
     <label for="steps"><b>Your signup steps, in order</b></label>
@@ -116,6 +184,7 @@
 
     <div id="others"></div>
   </section>
+  </div>
 </main>
 
 <script>
@@ -179,6 +248,67 @@ function readSteps(text) {
   return { steps };
 }
 const showSteps = (list) => { $("steps").value = list.join("\n"); $("stepsError").classList.add("hidden"); };
+// ----- "I don't have a sheet": the setup guide. Placeholders only; each startup's own values are on its dashboard.
+const here = (f) => { try { return new URL(f, location.href).href; } catch (e) { return f; } };
+const CODE_INIT = () => `<script src="${here("rescuer.js")}"></` + `script>
+<script>
+  Rescuer.init({
+    url: "YOUR_PROJECT_ADDRESS",
+    anonKey: "YOUR_PUBLIC_KEY",
+    writeKey: "YOUR_WRITE_KEY"
+  });
+</` + `script>`;
+const CODE_TRACK = `Rescuer.track(internalUserId, "STEP_NAME");`;
+const DEV_INSTRUCTIONS = () => `Signup Rescuer: adding the tracking snippet to our signup page
+
+What it does: each time a user finishes a signup step, it sends one small event with three things: our own internal user ID for them, the step name and the time. Nothing else. Never names, phone numbers, emails or PAN (it refuses them). The keys below can only add events; they can't read anything.
+
+Our own values: sign in to our Signup Rescuer dashboard (${here("dashboard.html")}) and look under "Your snippet settings" for the project address, public key, write key and our step list. Replace each placeholder below with ours. "Copy your snippet" on the dashboard gives this code with our values already filled in.
+
+1. Add once to the signup page (or every page of the signup flow):
+
+${CODE_INIT()}
+
+2. Each time a user really finishes a step (for example after the server confirms it), call:
+
+${CODE_TRACK}
+
+- internalUserId: the ID our own database uses for this user, the same on every device. Letters, digits, - or _, up to 64 characters. If our IDs are long numbers (10 digits or more), add a prefix such as "cust_". Never a name, phone, email or PAN.
+- STEP_NAME: exactly as spelled in our step list on the dashboard.
+- Sending the same step twice is fine. It returns a promise of { ok, error } and never throws, so it can't break signup.
+
+3. Check the first step arrived: do a test signup on the live page with a test ID such as test_001. Within about 20 seconds test_001 shows under "In progress" on the dashboard. If not, run this in the browser console on the signup page and read the reply:
+Rescuer.track("test_001", "STEP_NAME").then(console.log)
+Usual causes: the page's web address isn't on our allowed list yet, the step name is spelled differently, or the ID looks like a phone number or email.
+
+Note: it only tracks signups from the day it's added. Someone counts as stuck after 30 minutes with no new step. The dashboard's "Download sheet" gives a file that works on the upload page (${here("")}).`;
+
+function showView(noSheet) {
+  $("guideView").classList.toggle("hidden", !noSheet); $("sheetView").classList.toggle("hidden", noSheet);
+  $("chooseSheet").setAttribute("aria-pressed", String(!noSheet)); $("chooseNoSheet").setAttribute("aria-pressed", String(noSheet));
+}
+$("codeInit").textContent = CODE_INIT(); $("codeTrack").textContent = CODE_TRACK;
+$("chooseSheet").addEventListener("click", () => { showView(false); try { history.replaceState(null, "", "#"); } catch (e) {} });
+$("chooseNoSheet").addEventListener("click", () => { showView(true); try { history.replaceState(null, "", "#no-sheet"); } catch (e) {} });
+$("copyDev").addEventListener("click", () => {
+  const b = $("copyDev"), done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy instructions for your developer"), 1800); };
+  try { navigator.clipboard.writeText(DEV_INSTRUCTIONS()).then(() => done("Copied"), () => done("Couldn't copy. Select the text above instead.")); }
+  catch (e) { done("Couldn't copy. Select the text above instead."); }
+});
+// The waitlist form lives in its own small page (waitlist.html); it tells us its height so it never scrolls inside.
+const goToWaitlist = () => { showView(true); const w = $("waitlist"); w.scrollIntoView && w.scrollIntoView({ block: "start" }); };
+$("toWaitlist").addEventListener("click", (e) => { e.preventDefault(); goToWaitlist(); try { history.replaceState(null, "", "#waitlist"); } catch (x) {} });
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== $("waitlistFrame").contentWindow) return;
+    const h = Number(e.data && e.data.waitlistHeight);
+    if (h > 40 && h < 3000) $("waitlistFrame").style.height = Math.ceil(h) + "px";
+  });
+  window.addEventListener("hashchange", () => { if (location.hash === "#waitlist") goToWaitlist(); else if (location.hash === "#no-sheet") showView(true); });
+}
+if (typeof location !== "undefined" && location.hash === "#no-sheet") showView(true);
+if (typeof location !== "undefined" && location.hash === "#waitlist") { goToWaitlist(); setTimeout(goToWaitlist, 400); }
+
 let lastFile = null;          // the sheet on screen, kept in this tab's memory only, so editing the steps can redo the results
 let lastRows = [];
 

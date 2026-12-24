@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The waitlist form. Its own page, shown inside the home page, so the sheet upload keeps its "no network at all" lock.
+     It can only send one thing: an entry to the waitlist. It can't read the list. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://jrpxkrohxeszarxsrxrf.supabase.co; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Join the Signup Rescuer waitlist</title>
+<style>
+  :root { --bg:#fafafa; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --accent:#2f6fd6; --warn:#b3261e; --soft:#eef3fc; --ok:#1e7d3a; --oksoft:#e8f5ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161618; --card:#1f1f22; --text:#f2f2f7; --muted:#a1a1a6; --line:#333338; --accent:#5b93f0; --warn:#ff8a80; --soft:#232a38; --ok:#7bd88f; --oksoft:#1d2a20; }
+  }
+  html, body { margin:0; background:transparent; }
+  body { font:16px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; color:var(--text); }
+  label { display:block; font-weight:600; margin-top:14px; }
+  label:first-of-type { margin-top:0; }
+  .opt, .hint { font-weight:400; color:var(--muted); font-size:14px; }
+  input, textarea { display:block; width:100%; box-sizing:border-box; font:inherit; padding:9px 10px; margin-top:6px;
+    border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+  textarea { resize:vertical; min-height:96px; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+  .trap { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+  button { font:inherit; font-weight:600; margin-top:16px; padding:10px 16px; min-height:44px; border-radius:8px; cursor:pointer;
+    background:var(--accent); border:1px solid var(--accent); color:#fff; }
+  button:disabled { opacity:.6; cursor:default; }
+  .count { text-align:right; }
+  .msg { border-radius:10px; padding:12px 14px; margin-top:14px; }
+  .msg.err { background:var(--soft); color:var(--warn); border:1px solid var(--warn); }
+  .msg.ok { background:var(--oksoft); color:var(--ok); border:1px solid var(--ok); margin-top:0; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+<form id="form" novalidate>
+  <label for="email">Work email</label>
+  <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@yourstartup.com">
+
+  <label for="website">Website <span class="opt">(optional)</span></label>
+  <input id="website" name="website" type="text" maxlength="200" autocomplete="url" inputmode="url" placeholder="yourstartup.com">
+
+  <label for="reason">What made you want to join?</label>
+  <textarea id="reason" name="reason" required maxlength="1000" placeholder="For example: a lot of people stop halfway through our signup and we want to see who."></textarea>
+  <div class="hint count" id="count">0 / 1000</div>
+
+  <!-- Spam trap: hidden from people and screen readers. Bots that fill every field get a fake "thanks". -->
+  <div class="trap" aria-hidden="true"><label for="fax">Leave this empty</label><input id="fax" name="fax" tabindex="-1" autocomplete="off"></div>
+
+  <button id="send" type="submit">Join the waitlist</button>
+  <p class="hint" style="margin:10px 0 0">I'll only use these details to contact you about Signup Rescuer. Nothing else, and I never share them.</p>
+  <div id="error" class="msg err hidden" role="alert"></div>
+</form>
+<div id="thanks" class="msg ok hidden" role="status" tabindex="-1"></div>
+</div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CFG = window.RESCUER_CONFIG || {};
+const openedAt = Date.now();
+
+// Tell the home page how tall the form's content is, so it never needs its own scroll bar.
+// (Measured on the content itself, not the page, so the box can shrink again, e.g. after the thank-you.)
+function reportHeight() {
+  const h = Math.ceil($("wrap").getBoundingClientRect().height) + 6;   // + room for the focus outline
+  try { parent.postMessage({ waitlistHeight: h }, location.origin); } catch (e) {}
+}
+new ResizeObserver(reportHeight).observe($("wrap"));
+addEventListener("load", reportHeight);
+
+$("reason").addEventListener("input", () => { $("count").textContent = `${$("reason").value.length} / 1000`; });
+
+function showError(text) {
+  $("error").textContent = "That didn't save, so you're not on the waitlist yet. " + text;
+  $("error").classList.remove("hidden"); reportHeight();
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("error").classList.add("hidden");
+  const email = $("email").value.trim(), website = $("website").value.trim(), reason = $("reason").value.trim();
+  if (!email) { $("email").focus(); return showError("Please enter your work email."); }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $("email").focus(); return showError("Please enter a valid email address."); }
+  if (!reason) { $("reason").focus(); return showError("Please say what made you want to join."); }
+  if (!CFG.url || !CFG.anonKey) return showError("The form isn't set up correctly. Please try again later.");
+
+  $("send").disabled = true; $("send").textContent = "Sending…";
+  try {
+    const r = await fetch(CFG.url + "/rest/v1/rpc/join_waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: CFG.anonKey },
+      body: JSON.stringify({ email, website: website || null, reason, trap: $("fax").value, form_ms: Date.now() - openedAt }),
+    });
+    if (r.ok) {
+      $("form").classList.add("hidden");
+      $("thanks").textContent = `Thank you, you're on the waitlist. I'll be in touch at ${email} about Signup Rescuer.`;
+      $("thanks").classList.remove("hidden"); $("thanks").focus(); reportHeight();
+      return;
+    }
+    let why = "";
+    try { why = (await r.json()).message || ""; } catch (e) {}
+    // The server's reasons are written for people (for example "please enter a valid email address").
+    const known = /^(please|that was very quick|lots of people)/i.test(why);
+    showError(known ? why.charAt(0).toUpperCase() + why.slice(1) + "." : r.status === 429 ? "Lots of people are joining right now. Please try again in a few minutes." : "Please try again in a moment.");
+  } catch (e) {
+    showError("Couldn't reach the server. Check your internet connection and try again.");
+  } finally {
+    $("send").disabled = false; $("send").textContent = "Join the waitlist";
+  }
+});
+</script>
+</body>
+</html>
