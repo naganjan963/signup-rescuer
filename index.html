@@ -24,6 +24,8 @@
   #drop.over { border-color: var(--accent); background: var(--soft); }
   #drop b { color: var(--accent); }
   .hint { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  textarea#steps { display:block; width:100%; box-sizing:border-box; font:inherit; padding:8px 10px; margin-top:8px; resize:vertical;
+                   border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
   .err { color: var(--warn); }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -65,17 +67,30 @@
   <h1>Signup Rescuer</h1>
   <p class="sub">Upload a list of users who started signing up. See where they dropped off, and get a rescue message for each stuck user.</p>
 
+  <div class="card" style="margin-bottom:16px">
+    <label for="steps"><b>Your signup steps, in order</b></label>
+    <div class="hint" style="margin-top:2px">One step per line, at least two, spelled as in your sheet. The last step means the person finished signing up.</div>
+    <textarea id="steps" rows="4" spellcheck="false" aria-describedby="stepsError"></textarea>
+    <div class="sample-row">
+      <span class="hint" style="margin:0">Ready-made lists:</span>
+      <button id="useGaming" type="button">Gaming app</button>
+      <button id="useFintech" type="button">Fintech app</button>
+    </div>
+    <p id="stepsError" class="err hidden" style="margin-bottom:0"></p>
+  </div>
+
   <div class="card">
     <label id="drop">
       <input id="file" type="file" accept=".csv,text/csv" hidden>
       <div><b>Choose a CSV file</b> or drop it here</div>
-      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>link</code>, <code>do_not_contact</code>.<br>
+      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>link</code>, <code>do_not_contact</code>, <code>status</code>.<br>
       The file is read in this browser tab only. It is not uploaded anywhere.</div>
       <div class="hint"><b>Use a freshly exported sheet.</b> Anyone who finished a step after the export will still show as stuck.</div>
     </label>
     <div class="sample-row">
-      <button id="sample" class="primary" type="button">Try with sample data</button>
-      <span class="hint" style="margin:0">5 made-up people. Nothing real.</span>
+      <button id="sample" class="primary" type="button">Try the gaming sample</button>
+      <button id="sampleFintech" type="button">Try the fintech sample</button>
+      <span class="hint" style="margin:0">Made-up people. Nothing real.</span>
     </div>
     <p id="error" class="err hidden"></p>
   </div>
@@ -84,6 +99,7 @@
     <h2>Funnel</h2>
     <div class="card">
       <p id="fileinfo" class="hint" style="margin-top:0"></p>
+      <p id="stepnote" class="hint hidden" style="margin-top:0"></p>
       <table id="funnel"><thead><tr><th>Step</th><th class="num">Reached</th><th></th><th class="num">Lost before</th></tr></thead><tbody></tbody></table>
       <div id="worst" class="callout"></div>
     </div>
@@ -105,32 +121,65 @@
 <script>
 "use strict";
 
-// Signup steps in order, spelled as in the uploaded sheet. A user is "stuck at" the first step they have not completed.
-const STEPS = ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"];
+// Ready-made step lists. People can also type their own (any number of steps from two up).
+// A user is "stuck at" the first step they have not completed. The last step means finished.
+const READY = {
+  gaming:  { label: "gaming app",  steps: ["account created", "username chosen", "first game played"] },
+  fintech: { label: "fintech app", steps: ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"] },
+};
+let STEPS = READY.gaming.steps.slice();
 
-// How a step a user is stuck at is shown in the stuck-users table and the CSV download.
-// Display only: the sheet's step names, the funnel and the templates still use STEPS.
+// Fintech only: how a step is shown in "Stuck at", and one written-out message per step.
+// These are used only when the step list is exactly the fintech list, because they mention the earlier steps.
 const STUCK_LABELS = {
   "phone verified": "phone verification",
   "PAN entered":    "PAN entry",
   "KYC selfie":     "KYC selfie",
   "bank linked":    "bank linking",
 };
-
-// One short template per step a user can stop at. {hi} is "Hi Name," or "Hi,". {link} is the user's link or [link].
+// {hi} is "Hi Name," or "Hi,". {link} is the user's link or [link]. {done} is their last finished step, {next} the one they're stuck at.
+const IGNORE = "If you've already done this, please ignore this message.";
 const TEMPLATES = {
-  "phone verified": "{hi} your account is set up. The next step is verifying your phone number with a one-time code. If you've already done this, please ignore this message. Pick up where you left off: {link}",
-  "PAN entered":    "{hi} your phone is verified. The next step is entering your PAN, so keep your PAN card handy. If you've already done this, please ignore this message. Pick up where you left off: {link}",
-  "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. If you've already done this, please ignore this message. Pick up where you left off: {link}",
-  "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. If you've already done this, please ignore this message. Finish here: {link}",
+  "phone verified": "{hi} your account is set up. The next step is verifying your phone number with a one-time code. " + IGNORE + " Pick up where you left off: {link}",
+  "PAN entered":    "{hi} your phone is verified. The next step is entering your PAN, so keep your PAN card handy. " + IGNORE + " Pick up where you left off: {link}",
+  "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. " + IGNORE + " Pick up where you left off: {link}",
+  "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. " + IGNORE + " Finish here: {link}",
 };
+// Any other step list: general wording that names the step they finished and the one they're stuck at.
+const GENERAL = '{hi} thanks for starting your signup. You\'ve done "{done}", and the next step is "{next}". ' + IGNORE + " Pick up where you left off: {link}";
+const GENERAL_LAST = '{hi} thanks for starting your signup. You\'ve done "{done}", and the last step is "{next}". ' + IGNORE + " Finish here: {link}";
+// If the last step is only a marker like "done", people at the step before it may have finished; they go to "Needs checking".
+const FINISH_MARKERS = ["done", "finished", "complete", "completed", "signup complete", "signup completed", "signed up"];
 
-// Made-up people for the "Try with sample data" button (same as test_signups.csv). Nothing real.
+// Made-up people for the sample buttons. Nothing real.
+const SAMPLE_GAMING = "name,email,last_step\nAarav,aarav@example.com,account created\nMeera,meera@example.com,username chosen\nKabir,kabir@example.com,account created\nZoya,zoya@example.com,first game played\nRhea,rhea@example.com,username chosen\nTara,tara@example.com,account created\n";
 const SAMPLE_CSV = "name,phone,email,last_step\nAsha,+91 90000 00101,asha@example.com,account created\nSana,+91 90000 00102,sana@example.com,PAN entered\nVikram,+91 90000 00103,vikram@example.com,KYC selfie\nPriya,+91 90000 00104,priya@example.com,KYC selfie\nDev,+91 90000 00105,dev@example.com,done\n";
 
 const $ = (id) => document.getElementById(id);
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
-const STEP_BY_KEY = Object.fromEntries(STEPS.map((s, i) => [norm(s), i]));
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => norm(x) === norm(b[i]));
+const isFintech = () => sameList(STEPS, READY.fintech.steps);
+const stuckLabel = (step) => (isFintech() && STUCK_LABELS[step]) || step;
+let STEP_BY_KEY = {};
+function setSteps(list) { STEPS = list.slice(); STEP_BY_KEY = Object.fromEntries(STEPS.map((s, i) => [norm(s), i])); }
+
+// Reads the step box: one step per line (or one line separated by commas). Returns { steps } or { problem }.
+function readSteps(text) {
+  let lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 1 && lines[0].includes(",")) lines = lines[0].split(",").map((l) => l.trim()).filter(Boolean);
+  const steps = [], seen = new Set();
+  for (const raw of lines) {
+    const step = raw.replace(/\s+/g, " ");
+    if (step.length > 60) return { problem: `"${step.slice(0, 30)}…" is too long for a step name. Keep each step under 60 characters.` };
+    if (seen.has(norm(step))) return { problem: `"${step}" is in the step list twice. List each step once, in order.` };
+    seen.add(norm(step)); steps.push(step);
+  }
+  if (steps.length < 2) return { problem: "Type at least two signup steps, one per line: the first step and the one that means they finished." };
+  if (steps.length > 30) return { problem: "That's more than 30 steps. Combine some so the list has 30 or fewer." };
+  return { steps };
+}
+const showSteps = (list) => { $("steps").value = list.join("\n"); $("stepsError").classList.add("hidden"); };
+let lastFile = null;          // the sheet on screen, kept in this tab's memory only, so editing the steps can redo the results
 let lastRows = [];
 
 // Minimal CSV parser: handles quoted fields, commas and newlines inside quotes, and "" escapes.
@@ -168,15 +217,21 @@ function showError(msg) { $("error").textContent = msg; $("error").classList.rem
 
 function cell(tr, text, cls) { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
 
-function message(step, first, link) {
+function message(next, done, first, link) {
   const hi = first ? `Hi ${first},` : "Hi,";
-  return TEMPLATES[step].replace("{hi}", hi).replace("{link}", link || "[link]");
+  const template = (isFintech() && TEMPLATES[next]) || (next === STEPS[STEPS.length - 1] ? GENERAL_LAST : GENERAL);
+  return template.replace("{hi}", hi).replace("{done}", done).replace("{next}", next).replace("{link}", link || "[link]");
 }
 
 const NOT_A_SHEET = "This file doesn't look like a sheet. Save your signup list as a CSV file (in Excel or Google Sheets: File → Download or Save As → CSV) and upload that.";
 
-function analyse(text, fileName) {
-  $("error").classList.add("hidden");
+// fresh: a newly chosen sheet (it may bring its own step list). Otherwise the same sheet again after the steps were edited.
+function analyse(text, fileName, fresh = true) {
+  lastFile = { text, fileName };
+  $("error").classList.add("hidden"); $("stepnote").classList.add("hidden");
+  const typed = readSteps($("steps").value);
+  if (typed.problem) return showError("Fix the step list first: " + typed.problem);
+  setSteps(typed.steps);
   if (!text.trim()) return showError("That file is empty.");
   // An image, PDF or other non-text file turns into unreadable characters when read as text.
   const sampleText = text.slice(0, 2000);
@@ -191,6 +246,27 @@ function analyse(text, fileName) {
   const col = (name) => header.indexOf(name);
   const iName = col("name"), iStep = col("last step"), iLink = col("link"), iDnc = col("do not contact");
   const iPhone = col("phone"), iEmail = col("email"), iUser = col("user id"), iStatus = col("status");
+  const iStepList = col("step list");
+  let stepNote = "";
+  if (fresh && iStepList >= 0) {
+    // A sheet from the dashboard's "Download sheet" carries its startup's step list, in order.
+    const lists = [...new Set(table.slice(1).map((r) => (r.cells[iStepList] || "").trim()).filter(Boolean))];
+    if (lists.length > 1) return showError("The step_list column isn't the same in every row, so I can't tell the order of the steps. Download the sheet again or remove that column.");
+    if (lists.length === 1) {
+      const fromSheet = readSteps(lists[0].split(/\s*>\s*/).join("\n"));
+      if (fromSheet.problem) return showError("The sheet's step_list column can't be used: " + fromSheet.problem);
+      if (!sameList(fromSheet.steps, STEPS)) { setSteps(fromSheet.steps); showSteps(STEPS); stepNote = "Using the step list saved in this sheet: " + STEPS.join(" → ") + "."; }
+    }
+  } else if (fresh && iStep >= 0) {
+    // The box still holds a ready-made list, but the sheet's steps fit the other one better: switch, and say so.
+    const current = Object.values(READY).find((r) => sameList(r.steps, STEPS));
+    if (current) {
+      const fit = (list) => { const keys = new Set(list.map(norm)); return table.slice(1).filter((r) => keys.has(norm(r.cells[iStep]))).length; };
+      const better = Object.values(READY).filter((r) => r !== current && fit(r.steps) > fit(current.steps))
+                                         .sort((a, b) => fit(b.steps) - fit(a.steps))[0];
+      if (better) { setSteps(better.steps); showSteps(STEPS); stepNote = `This sheet's steps match the ${better.label} list, so I'm using it. Change the steps above if that's wrong.`; }
+    }
+  }
   if (iStep < 0) {
     const found = table[0].cells.map((c) => c.trim()).filter(Boolean).join(", ");
     return showError(`This sheet has no "last step" column, so I can't tell where anyone stopped. ` +
@@ -210,7 +286,7 @@ function analyse(text, fileName) {
     }
     if (!raw) { unreadable.push(`${who}: the last step is blank.`); continue; }
     const idx = STEP_BY_KEY[norm(raw)];
-    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't a step I know, so I left it out rather than guess.`); continue; }
+    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't in your step list, so I left it out rather than guess.`); continue; }
 
     // The same person is someone with the same email, or else the same phone, or else (with neither) the same name.
     // A user_id column (from the dashboard's "Download sheet") identifies people directly.
@@ -257,6 +333,7 @@ function analyse(text, fileName) {
   const worst = Math.max(...lost);
   const worstSteps = STEPS.filter((_, i) => lost[i] === worst && worst > 0);
 
+  if (stepNote) { $("stepnote").textContent = stepNote; $("stepnote").classList.remove("hidden"); }
   const problems = unreadable.length + dupes.filter((d) => d.includes("left them")).length;
   $("fileinfo").textContent = `${fileName} · ${users.length} ${users.length === 1 ? "person" : "people"}` +
     (problems ? ` · ${problems} row(s) left out, see "Rows I couldn't read" below` : "") +
@@ -279,18 +356,19 @@ function analyse(text, fileName) {
   // Stuck users, sorted by the step they are stuck at.
   const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
   const needsCheck = [], skipped = [], inProgress = [];
+  const markerLast = FINISH_MARKERS.includes(norm(STEPS[STEPS.length - 1]));
   lastRows = [];
   users.slice().sort((a, b) => a.idx - b.idx).forEach((u) => {
     if (u.idx === STEPS.length - 1) return;                 // finished
     const stopped = STEPS[u.idx + 1];
     if (u.inProgress) { inProgress.push(`${u.name || "(no name)"}: last step ${STEPS[u.idx]}`); return; }
-    if (stopped === "done") { needsCheck.push(u.name || "(no name)"); return; }
-    if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${STUCK_LABELS[stopped]}`); return; }
-    const msg = message(stopped, u.first, u.link);
-    lastRows.push([u.name, STUCK_LABELS[stopped], msg]);
+    if (u.idx === STEPS.length - 2 && markerLast) { needsCheck.push(u.name || "(no name)"); return; }
+    if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${stuckLabel(stopped)}`); return; }
+    const msg = message(stopped, STEPS[u.idx], u.first, u.link);
+    lastRows.push([u.name, stuckLabel(stopped), msg]);
     const tr = document.createElement("tr");
     cell(tr, u.name || "(no name)");
-    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = STUCK_LABELS[stopped]; st.appendChild(pill);
+    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = stuckLabel(stopped); st.appendChild(pill);
     cell(tr, msg, "msg");
     const btn = document.createElement("button"); btn.textContent = "Copy";
     btn.onclick = () => {
@@ -313,10 +391,10 @@ function analyse(text, fileName) {
     items.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
     c.appendChild(ul); others.appendChild(c);
   };
-  block("Needs checking", 'Reached "bank linked" but not marked "done". No message until someone confirms whether they finished.', needsCheck);
+  block("Needs checking", `Reached "${STEPS[STEPS.length - 2]}" but not marked "${STEPS[STEPS.length - 1]}". No message until someone confirms whether they finished.`, needsCheck);
   block("Not contacted", "Marked do_not_contact, so no message.", skipped);
   block("In progress", "Marked in progress in the sheet: still signing up, so no message yet.", inProgress);
-  block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet and upload it again. Steps I know: " + STEPS.join(", ") + ".", unreadable);
+  block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet, or add the step to your step list, and try again. Your steps: " + STEPS.join(", ") + ".", unreadable);
   block("Listed more than once", "Each person is counted at most once. Anyone listed twice with different details is left out until you check.", dupes);
   block("No phone or email", "These people are counted and have a message, but the sheet has no phone or email for them, so you'll need another way to reach them.", noContact);
 
@@ -335,11 +413,27 @@ function readFile(f) {
 }
 
 $("file").addEventListener("change", (e) => readFile(e.target.files[0]));
-$("sample").addEventListener("click", () => {
-  try { analyse(SAMPLE_CSV, "Sample data (made-up people)"); }
+function runSample(ready, csv, label) {
+  showSteps(ready.steps);
+  try { analyse(csv, label); }
   catch (e) { showError("Something went wrong loading the sample data."); }
   $("results").scrollIntoView && $("results").scrollIntoView({ behavior: "smooth", block: "start" });
-});
+}
+$("sample").addEventListener("click", () => runSample(READY.gaming, SAMPLE_GAMING, "Gaming sample (made-up people)"));
+$("sampleFintech").addEventListener("click", () => runSample(READY.fintech, SAMPLE_CSV, "Fintech sample (made-up people)"));
+
+// Editing the steps redoes the results for the sheet already on screen.
+let stepsTimer = null;
+function stepsChanged() {
+  const r = readSteps($("steps").value);
+  $("stepsError").textContent = r.problem || ""; $("stepsError").classList.toggle("hidden", !r.problem);
+  if (!lastFile) return;
+  try { analyse(lastFile.text, lastFile.fileName, false); } catch (e) { showError("Something went wrong redoing the results."); }
+}
+$("steps").addEventListener("input", () => { clearTimeout(stepsTimer); stepsTimer = setTimeout(stepsChanged, 300); });
+$("useGaming").addEventListener("click", () => { showSteps(READY.gaming.steps); stepsChanged(); });
+$("useFintech").addEventListener("click", () => { showSteps(READY.fintech.steps); stepsChanged(); });
+showSteps(READY.gaming.steps);
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));

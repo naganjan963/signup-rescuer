@@ -103,10 +103,20 @@ const TEMPLATES = {
   "KYC selfie":     "{hi} your phone and PAN are done. The next step is a quick KYC selfie with your phone's camera. " + IGNORE + " Pick up where you left off: {link}",
   "bank linked":    "{hi} your phone, PAN and KYC selfie are all done. The last step is linking your bank account. " + IGNORE + " Finish here: {link}",
 };
-const GENERIC = "{hi} you're nearly there. The next step is: {step}. " + IGNORE + " Pick up where you left off: {link}";
+// The fintech wording mentions earlier steps, so it's used only when the step list is exactly the fintech list.
+// Any other list gets general wording that names the step they finished and the one they're stuck at.
+const FINTECH = ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"];
+const GENERAL = '{hi} thanks for starting your signup. You\'ve done "{done}", and the next step is "{next}". ' + IGNORE + " Pick up where you left off: {link}";
+const GENERAL_LAST = '{hi} thanks for starting your signup. You\'ve done "{done}", and the last step is "{next}". ' + IGNORE + " Finish here: {link}";
+// If the last step is only a marker like "done", people at the step before it may have finished: "Needs checking".
+const FINISH_MARKERS = ["done", "finished", "complete", "completed", "signup complete", "signup completed", "signed up"];
+const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+const isFintech = (steps) => steps.length === FINTECH.length && steps.every((s, i) => norm(s) === norm(FINTECH[i]));
 const LABELS = { "phone verified": "phone verification", "PAN entered": "PAN entry", "KYC selfie": "KYC selfie", "bank linked": "bank linking" };
-const label = (step) => LABELS[step] || step;
-const message = (step) => (TEMPLATES[step] || GENERIC).replace("{hi}", "Hi,").replace("{step}", step).replace("{link}", "[link]");
+const label = (step, steps) => (isFintech(steps) && LABELS[step]) || step;
+const message = (next, done, steps) =>
+  ((isFintech(steps) && TEMPLATES[next]) || (next === steps[steps.length - 1] ? GENERAL_LAST : GENERAL))
+    .replace("{hi}", "Hi,").replace("{done}", done).replace("{next}", next).replace("{link}", "[link]");
 
 const $ = (id) => document.getElementById(id);
 const cell = (tr, text, cls) => { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
@@ -176,7 +186,9 @@ function render() {
     : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} stuck ${worst === 1 ? "user" : "users"} before each.`;
 
   const last = steps.length;
-  const check = stuck.filter((r) => r.step_index === last - 1), toMessage = stuck.filter((r) => r.step_index < last - 1);
+  const markerLast = FINISH_MARKERS.includes(norm(steps[last - 1]));
+  const check = markerLast ? stuck.filter((r) => r.step_index === last - 1) : [];
+  const toMessage = stuck.filter((r) => !check.includes(r));
   $("checkBox").classList.toggle("hidden", !check.length);
   const cl = $("needscheck"); cl.innerHTML = "";
   check.forEach((r) => { const li = document.createElement("li"); li.textContent = `${r.user_ref}: last step ${r.last_step}`; cl.appendChild(li); });
@@ -193,9 +205,9 @@ function render() {
   const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
   toMessage.forEach((r) => {
     const next = steps[r.step_index];         // step_index is 1-based, so this is the first step not done
-    const msg = message(next);
+    const msg = message(next, steps[r.step_index - 1], steps);
     const tr = document.createElement("tr"); cell(tr, r.user_ref);
-    const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = label(next); cell(tr, "").appendChild(pill);
+    const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = label(next, steps); cell(tr, "").appendChild(pill);
     cell(tr, msg);
     const b = document.createElement("button"); b.textContent = "Copy";
     b.onclick = () => { const done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy"), 1500); };
@@ -216,8 +228,10 @@ function downloadSheet() {
   if (!current) return;
   const safe = (v) => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
   const esc = (v) => { v = safe(String(v)); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const lines = [["user_id", "last_step", "status", "last_activity"],
-    ...current.rows.map((r) => [r.user_ref, r.last_step, r.status, new Date(r.last_seen).toISOString()])];
+  // step_list lets the upload page use this startup's steps, in order, with no typing.
+  const stepList = current.startup.steps.join(" > ");
+  const lines = [["user_id", "last_step", "status", "last_activity", "step_list"],
+    ...current.rows.map((r) => [r.user_ref, r.last_step, r.status, new Date(r.last_seen).toISOString(), stepList])];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.map((l) => l.map(esc).join(",")).join("\n")], { type: "text/csv" }));
   a.download = "signups_" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();

@@ -29,6 +29,7 @@
 <body>
 <main>
   <p class="banner"><b>Pretend signup page for testing.</b> Made-up users only. On this test startup a user counts as stuck after <b>1 minute</b> with no new step.</p>
+  <p class="muted" style="margin:0 0 12px">Pretend app: <b id="appName"></b> · <a id="otherApp" href="#"></a></p>
 
   <div class="card">
     <label class="muted" for="uid">Pretend customer's internal user ID (made-up, the same on every device):</label>
@@ -48,12 +49,22 @@
 <script src="rescuer.js"></script>
 <script>
 "use strict";
-// The test startup's settings. Its step list lives in the database; this page just offers a button per step.
-const WRITE_KEY = window.RESCUER_CONFIG.demoWriteKey || "pk_demo_startup_a_000000000000";   // a public key: it can only add events
-const STEPS = [
-  ["account created", "Create account"], ["phone verified", "Verify phone"], ["PAN entered", "Enter PAN"],
-  ["KYC selfie", "Take KYC selfie"], ["bank linked", "Link bank account"], ["done", "Finish signup"],
-];
+// Two made-up test startups. Each one's step list lives in the database; this page just offers a button per step.
+// Write keys are public keys: they can only add events, never read them.
+const APPS = {
+  gaming: { name: "a gaming app", other: "fintech", otherName: "Try the fintech app instead",
+            writeKey: window.RESCUER_CONFIG.demoWriteKeyGaming || "pk_demo_gaming_g_00000000000000",
+            steps: [["account created", "Create account"], ["username chosen", "Choose a username"], ["first game played", "Play your first game"]] },
+  fintech: { name: "a fintech app", other: "gaming", otherName: "Try the gaming app instead",
+             writeKey: window.RESCUER_CONFIG.demoWriteKey || "pk_demo_startup_a_000000000000",
+             steps: [["account created", "Create account"], ["phone verified", "Verify phone"], ["PAN entered", "Enter PAN"],
+                     ["KYC selfie", "Take KYC selfie"], ["bank linked", "Link bank account"], ["done", "Finish signup"]] },
+};
+const APP = APPS[new URLSearchParams(location.search).get("app")] ? new URLSearchParams(location.search).get("app") : "gaming";
+const STEPS = APPS[APP].steps, WRITE_KEY = APPS[APP].writeKey;
+document.getElementById("appName").textContent = APPS[APP].name;
+const other = document.getElementById("otherApp");
+other.textContent = APPS[APP].otherName; other.href = APPS[APP].other === "gaming" ? "?" : "?app=" + APPS[APP].other;
 Rescuer.init({ url: window.RESCUER_CONFIG.url, anonKey: window.RESCUER_CONFIG.anonKey, writeKey: WRITE_KEY });
 
 let userId, next;
