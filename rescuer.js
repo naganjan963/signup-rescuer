@@ -14,7 +14,9 @@
  * Never send a name, phone number, email or PAN. IDs are 1-64 letters, digits, - or _;
  * if yours are long numbers (10+ digits), add a prefix such as "cust_" so they can't be mistaken for phones.
  *
- * It sends exactly three things: the user ID, the step name and the time.
+ * It sends exactly these things: the user ID, the step name, the time and a random event ID.
+ * If sending fails, the event waits in this browser's storage (the same four things) and is sent again
+ * later, with its original time, even after a reload; the server stores each event ID only once.
  * The public keys can only add events. They cannot read anything back.
  * Rescuer.newId() makes a random ID only if you have no internal ID yet; store it with the customer
  * and reuse it, or the same person on a second device will count as someone new.
@@ -38,29 +40,106 @@
     return "u_" + Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
   }
 
+  // ---- Retries ----
+  // Each event gets its own event_id. If sending fails (no network, server busy, the page closes), the event is kept
+  // in this browser and sent again later, with its original time, even after a reload. The server stores an event_id
+  // only once, so retries and several open tabs never count twice. Only the user ID, step, time and event_id are kept.
+  var MAX_AGE_MS = 23 * 3600 * 1000;   // the server accepts times up to a day old
+  var MAX_WAITING = 500;
+  var inFlight = {}, timer = null, flushing = false, noEventIdSupport = false;
+
+  function store() { try { return window.localStorage; } catch (e) { return null; } }
+  function qKey() { return "rescuer_queue:" + cfg.writeKey; }
+  function loadQ() {
+    var ls = store(); if (!ls) return [];
+    try { var q = JSON.parse(ls.getItem(qKey()) || "[]"); return Array.isArray(q) ? q : []; } catch (e) { return []; }
+  }
+  function saveQ(q) {
+    var ls = store(); if (!ls) return;
+    try { if (q.length) ls.setItem(qKey(), JSON.stringify(q)); else ls.removeItem(qKey()); } catch (e) {}
+  }
+  function fresh(e) { var t = Date.parse(e.sent_at); return t && Date.now() - t < MAX_AGE_MS; }
+  function forget(eventId) { saveQ(loadQ().filter(function (e) { return e.event_id !== eventId; })); }
+  function newEventId() {
+    var b = new Uint8Array(12);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    return "e_" + Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+
+  // Sends one event. Resolves to { ok } or { ok: false, retry, error }; retry is true only for problems that may pass.
+  function post(e) {
+    var body = { write_key: cfg.writeKey, user_id: e.user_id, step: e.step, sent_at: e.sent_at };
+    if (!noEventIdSupport) body.event_id = e.event_id;
+    return fetch(cfg.url + "/rest/v1/rpc/track_event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: cfg.anonKey },   // public key only; no sign-in token
+      body: JSON.stringify(body),
+      keepalive: true            // still delivered if the user moves to the next page straight away
+    }).then(function (r) {
+      if (r.ok) return { ok: true };
+      var retry = r.status === 408 || r.status === 429 || r.status >= 500;
+      return r.json().then(function (j) { return j; }, function () { return {}; }).then(function (j) {
+        // A database that doesn't know event_id yet: send without it (no duplicate protection there).
+        if (r.status === 404 && !noEventIdSupport && /event_id/.test(j.message || "")) { noEventIdSupport = true; return post(e); }
+        return { ok: false, retry: retry, error: j.message || ("HTTP " + r.status) };
+      });
+    }, function () { return { ok: false, retry: true, error: "network error" }; });
+  }
+
+  function later(tries) {
+    if (timer) return;
+    var wait = Math.min(60000, 2000 * Math.pow(2, Math.max(0, tries - 1)));   // 2 s, 4 s, 8 s ... up to a minute
+    timer = setTimeout(function () { timer = null; flush(); }, wait);
+  }
+
+  // Sends every waiting event, oldest first. Stops at the first one that still can't be sent and tries again later.
+  function flush() {
+    if (!cfg || flushing) return Promise.resolve();
+    flushing = true;
+    var q = loadQ().filter(fresh);
+    saveQ(q);
+    var i = 0;
+    function next() {
+      while (i < q.length && inFlight[q[i].event_id]) i++;
+      if (i >= q.length) { flushing = false; return Promise.resolve(); }
+      var e = q[i++];
+      inFlight[e.event_id] = true;
+      return post(e).then(function (res) {
+        delete inFlight[e.event_id];
+        if (res.ok || !res.retry) { forget(e.event_id); return next(); }
+        var cur = loadQ(), tries = 1;
+        cur.forEach(function (x) { if (x.event_id === e.event_id) { x.tries = (x.tries || 0) + 1; tries = x.tries; } });
+        saveQ(cur); flushing = false; later(tries);
+      });
+    }
+    return next();
+  }
+
   function init(options) {
     if (!options || !options.url || !options.anonKey || !options.writeKey) throw new Error("Rescuer.init needs url, anonKey and writeKey");
     cfg = { url: String(options.url).replace(/\/+$/, ""), anonKey: options.anonKey, writeKey: options.writeKey };
+    setTimeout(flush, 300);                                 // anything left from an earlier visit
+    if (window.addEventListener) window.addEventListener("online", function () { flush(); });
   }
 
-  // Returns a Promise that resolves to { ok: true } or { ok: false, error: "..." }. It never throws.
+  // Returns a Promise that resolves to { ok: true } or { ok: false, error: "..." } (with queued: true when the event
+  // was kept to send again later). It never throws.
   function track(userId, step) {
     if (!cfg) return Promise.resolve({ ok: false, error: "call Rescuer.init first" });
     var problem = badId(userId);
     if (problem) return Promise.resolve({ ok: false, error: problem });
     userId = String(userId);              // a numeric internal ID such as 48213 is fine
     if (typeof step !== "string" || !step) return Promise.resolve({ ok: false, error: "step name is required" });
-    var body = JSON.stringify({ write_key: cfg.writeKey, user_id: userId, step: step, sent_at: new Date().toISOString() });
-    return fetch(cfg.url + "/rest/v1/rpc/track_event", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: cfg.anonKey },   // public key only; no sign-in token
-      body: body,
-      keepalive: true            // still delivered if the user moves to the next page straight away
-    }).then(function (r) {
-      if (r.ok) return { ok: true };
-      return r.json().then(function (j) { return { ok: false, error: j.message || ("HTTP " + r.status) }; },
-                           function () { return { ok: false, error: "HTTP " + r.status }; });
-    }, function () { return { ok: false, error: "network error" }; });
+    var e = { event_id: newEventId(), user_id: userId, step: step, sent_at: new Date().toISOString(), tries: 0 };
+    var q = loadQ().filter(fresh); q.push(e);
+    saveQ(q.slice(-MAX_WAITING));         // kept before sending, so a page that closes mid-send still has it
+    inFlight[e.event_id] = true;
+    return post(e).then(function (res) {
+      delete inFlight[e.event_id];
+      if (res.ok || !res.retry) { forget(e.event_id); return res.ok ? { ok: true } : { ok: false, error: res.error }; }
+      later(1);
+      return { ok: false, queued: true, error: res.error + "; saved in this browser and will be sent again automatically" };
+    });
   }
 
   window.Rescuer = { init: init, track: track, newId: newId };

@@ -55,7 +55,7 @@
 
   <section id="dash" class="hidden">
     <div class="top">
-      <div><h1 id="startupName"></h1><p class="sub" id="summary" style="margin:0"></p></div>
+      <div><h1 id="startupName"></h1><p class="sub" id="summary" style="margin:0"></p><p class="sub" id="countCheck" style="margin:0;font-size:13px"></p></div>
       <div class="row"><button id="refresh">Refresh</button><button id="signout">Sign out</button></div>
     </div>
     <p id="dashErr" class="err"></p>
@@ -128,13 +128,36 @@ const message = (next, done, steps) =>
 const $ = (id) => document.getElementById(id);
 const cell = (tr, text, cls) => { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
 
-async function api(path, opts = {}) {
+async function api(path, opts = {}, withTotal = false) {
   const headers = { apikey: CFG.anonKey, "Content-Type": "application/json", ...(opts.headers || {}) };
   if (token) headers.Authorization = "Bearer " + token;          // the signed-in user's token, never the public key
   const r = await fetch(CFG.url + path, { ...opts, headers });
   const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch (e) {}
   if (!r.ok) { const err = new Error((body && (body.error_description || body.message || body.msg)) || "HTTP " + r.status); err.status = r.status; throw err; }
-  return body;
+  if (!withTotal) return body;
+  const m = /\/(\d+)$/.exec(r.headers.get("Content-Range") || "");     // "0-999/2345": the database's own count
+  return { body, total: m ? Number(m[1]) : null };
+}
+
+// The API returns at most 1,000 rows per request, so users are loaded page by page, ordered by user ID.
+// The database's count comes with every page; if it changed while loading (new users arrived), load again.
+async function loadAllUsers(startupId) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const byUser = new Map(); let total = null, from = 0, counts = new Set();
+    for (let guard = 0; guard < 1000; guard++) {
+      // limit/offset, not a Range header: the API ignores Range on this kind of request (POST).
+      const page = await api(`/rest/v1/rpc/my_progress?startup_id=eq.${encodeURIComponent(startupId)}&order=user_ref.asc&limit=1000&offset=${from}`,
+        { method: "POST", body: "{}", headers: { Prefer: "count=exact" } }, true);
+      const rows = page.body || [];
+      if (page.total !== null) { total = page.total; counts.add(total); }
+      rows.forEach((r) => byUser.set(r.user_ref, r));
+      from += rows.length;
+      if (!rows.length || (total !== null && from >= total)) break;
+    }
+    if (total === null) throw new Error("the server didn't say how many users there are, so I can't check the list is complete");
+    if (counts.size === 1 && byUser.size === total) return { rows: [...byUser.values()].sort((a, b) => a.step_index - b.step_index || (a.user_ref < b.user_ref ? -1 : 1)), total };
+  }
+  throw new Error("the number of users kept changing while loading. Press Refresh to try again");
 }
 
 async function signIn() {
@@ -155,14 +178,15 @@ function minutes(interval) {                 // "00:30:00" or "1 day 02:00:00" -
 }
 
 async function load() {
-  $("dashErr").textContent = "";
+  $("dashErr").textContent = ""; $("countCheck").textContent = "";
   try {
     const startups = await api("/rest/v1/startups?select=id,name,write_key,steps,stuck_after");
     if (!startups || !startups.length) { $("dashErr").textContent = "Your account isn't linked to a startup yet."; return; }
     const startup = startups[0];
-    const rows = (await api("/rest/v1/rpc/my_progress", { method: "POST", body: "{}" })).filter((r) => r.startup_id === startup.id);
+    const { rows, total } = await loadAllUsers(startup.id);
     current = { startup, rows };
     render();
+    $("countCheck").textContent = `All ${total.toLocaleString("en-US")} users loaded, checked against the database's count.`;
   } catch (e) {
     if (e.status === 401) { signOut(); $("signinErr").textContent = "Your session ended. Please sign in again."; }
     else $("dashErr").textContent = "Couldn't load your data: " + e.message;

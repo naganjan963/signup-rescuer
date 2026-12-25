@@ -86,6 +86,7 @@
       <span class="hint" style="margin:0">Ready-made lists:</span>
       <button id="useApp" type="button">Sample app</button>
       <button id="useGaming" type="button">Gaming app</button>
+      <button id="useShop" type="button">Online store</button>
       <button id="useFintech" type="button">Fintech app</button>
     </div>
     <p id="stepsError" class="err hidden" style="margin-bottom:0"></p>
@@ -95,13 +96,14 @@
     <label id="drop">
       <input id="file" type="file" accept=".csv,text/csv" hidden>
       <div><b>Choose a CSV file</b> or drop it here</div>
-      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>link</code>, <code>do_not_contact</code>, <code>status</code>.<br>
+      <div class="hint">Needs a <code>last_step</code> column, and a <code>name</code> or <code>user_id</code> column. Optional: <code>email</code>, <code>phone</code>, <code>link</code>, <code>do_not_contact</code> (or <code>opted_out</code>, <code>unsubscribed</code>, <code>consent</code>), <code>status</code>.<br>
       The file is read in this browser tab only. It is not uploaded anywhere.</div>
       <div class="hint"><b>Use a freshly exported sheet.</b> Anyone who finished a step after the export will still show as stuck.</div>
     </label>
     <div class="sample-row">
       <button id="sampleApp" class="primary" type="button">Try the sample</button>
       <button id="sample" type="button">Try the gaming sample</button>
+      <button id="sampleShop" type="button">Try the online store sample</button>
       <button id="sampleFintech" type="button">Try the fintech sample</button>
       <span class="hint" style="margin:0">Made-up people. Nothing real.</span>
     </div>
@@ -125,6 +127,11 @@
       </div>
       <p class="hint" style="margin-top:0">Drafts only. Review each message before you send it yourself.</p>
       <table id="stuck"><thead><tr><th>Name</th><th>Stuck at</th><th>Rescue message</th><th></th></tr></thead><tbody></tbody></table>
+      <div id="pager" class="row-actions hidden" style="margin:12px 0 0;align-items:center">
+        <button id="prevPage" type="button">← Previous</button>
+        <span id="pageInfo" class="hint" style="margin:0"></span>
+        <button id="nextPage" type="button">Next →</button>
+      </div>
     </div>
 
     <div id="others"></div>
@@ -140,6 +147,7 @@
 const READY = {
   app:     { label: "sample app",  steps: ["Account created", "Email verified", "Profile completed", "First project created"] },
   gaming:  { label: "gaming app",  steps: ["account created", "username chosen", "first game played"] },
+  shop:    { label: "online store", steps: ["Account created", "Item added to cart", "Address entered", "Order placed"] },
   fintech: { label: "fintech app", steps: ["account created", "phone verified", "PAN entered", "KYC selfie", "bank linked", "done"] },
 };
 let STEPS = READY.gaming.steps.slice();
@@ -169,9 +177,44 @@ const FINISH_MARKERS = ["done", "finished", "complete", "completed", "signup com
 // Made-up people for the sample buttons. Nothing real.
 const SAMPLE_APP = "name,email,last_step\nIshaan,ishaan@example.com,Email verified\nNisha,nisha@example.com,Email verified\nKavya,kavya@example.com,Account created\nArjun,arjun@example.com,Email verified\nLeela,leela@example.com,Profile completed\nOmar,omar@example.com,First project created\nFarah,farah@example.com,Email verified\n";
 const SAMPLE_GAMING = "name,email,last_step\nAarav,aarav@example.com,account created\nMeera,meera@example.com,username chosen\nKabir,kabir@example.com,account created\nZoya,zoya@example.com,first game played\nRhea,rhea@example.com,username chosen\nTara,tara@example.com,account created\n";
+const SAMPLE_SHOP = "name,email,last_step\nAnanya,ananya@example.com,Account created\nIra,ira@example.com,Item added to cart\nRohan,rohan@example.com,Account created\nNeel,neel@example.com,Item added to cart\nDiya,diya@example.com,Address entered\nSameer,sameer@example.com,Item added to cart\nKiran,kiran@example.com,Order placed\n";
 const SAMPLE_CSV = "name,phone,email,last_step\nAsha,+91 90000 00101,asha@example.com,account created\nSana,+91 90000 00102,sana@example.com,PAN entered\nVikram,+91 90000 00103,vikram@example.com,KYC selfie\nPriya,+91 90000 00104,priya@example.com,KYC selfie\nDev,+91 90000 00105,dev@example.com,done\n";
 
+// Column names people use for the same thing. Headers are compared after dropping case and punctuation.
+const COLS = {
+  name:    ["name", "full name", "customer name", "first name"],
+  email:   ["email", "e mail", "email address", "e mail address", "email id", "e mail id", "emailid", "mail", "mail id"],
+  phone:   ["phone", "phone number", "phone no", "mobile", "mobile number", "mobile no", "mobile phone", "contact number", "contact no",
+            "cell", "cell phone", "whatsapp", "whatsapp number", "telephone", "tel"],
+  userId:  ["user id", "userid", "customer id", "uid", "user ref"],
+  // "Yes" in these means: don't contact.
+  optOut:  ["do not contact", "dnc", "opted out", "opt out", "optout", "unsubscribed", "unsubscribe", "do not email", "do not message", "no contact"],
+  // "Yes" in these means: may contact. "No" or blank means don't.
+  consent: ["consent", "marketing consent", "contact consent", "can contact", "ok to contact", "contact ok", "opted in", "opt in", "subscribed"],
+};
+const YES = ["yes", "y", "true", "t", "1", "x", "✓", "✔", "opted out", "unsubscribed", "do not contact", "dnc"];
+const NO = ["no", "n", "false", "f", "0"];
+const OPT_OUT_STATUS = ["unsubscribed", "opted out", "opt out", "do not contact", "dnc"];
+const RANK = { ok: 0, unclear: 1, out: 2 };
+const optOutValue = (v) => { const t = norm(v); return !t || NO.includes(t) ? "ok" : YES.includes(t) ? "out" : "unclear"; };
+const consentValue = (v) => { const t = norm(v);
+  if (["yes", "y", "true", "t", "1", "x", "✓", "✔", "opted in", "subscribed", "given", "granted"].includes(t)) return "ok";
+  if ([...NO, "opted out", "unsubscribed", "withdrawn", "denied"].includes(t)) return "out";
+  return "unclear"; };
+// Phone numbers compared by digits. Indian numbers match with or without +91, 0091, 91 or a leading 0.
+function phoneKey(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return d.length >= 6 ? d : "";
+}
+const PAGE = 100, LIST_MAX = 100;
+const fmt = (n) => n.toLocaleString("en-US");
+let stuckList = [], page = 0;
+
 const $ = (id) => document.getElementById(id);
+const colKey = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => norm(x) === norm(b[i]));
 const isFintech = () => sameList(STEPS, READY.fintech.steps);
@@ -200,8 +243,10 @@ let lastRows = [];
 
 // Minimal CSV parser: handles quoted fields, commas and newlines inside quotes, and "" escapes.
 // Returns [{cells, num}], where num is the row number as a spreadsheet would show it.
+// If a quote mark is never closed, rows.unclosed = { num, start } says which row it opened in.
 function parseCSV(text) {
   const rows = []; let row = []; let field = ""; let q = false; let num = 1;
+  let rowStart = 0, rowNum = 1;
   text = text.replace(/^﻿/, "");
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -214,12 +259,13 @@ function parseCSV(text) {
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       row.push(field); field = "";
-      if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
-      row = []; num++;
+      if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num: rowNum });
+      row = []; num++; rowStart = i + 1; rowNum = num;
     } else field += c;
   }
   row.push(field);
-  if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num });
+  if (q) rows.unclosed = { num: rowNum, start: text.slice(rowStart).split(/\r?\n/)[0].slice(0, 80) };
+  else if (row.some((v) => v.trim() !== "")) rows.push({ cells: row, num: rowNum });
   return rows;
 }
 
@@ -254,15 +300,23 @@ function analyse(text, fileName, fresh = true) {
   const junk = (sampleText.match(/[\u0000-\u0008\u000E-\u001F\uFFFD]/g) || []).length;
   if (junk > 0) return showError(NOT_A_SHEET);
   const table = parseCSV(text);
+  if (table.unclosed) {
+    const { num, start } = table.unclosed;
+    return showError(`Row ${num} has a quote mark (") that is never closed, so I stopped rather than guess where that row ends. ` +
+      `The row starts: ${start}${start.length >= 80 ? "…" : ""} — add the missing quote mark or remove the extra one, save, and upload again.`);
+  }
   // A sheet's first row names at least two columns (e.g. name, last_step).
   if (table[0].cells.filter((c) => c.trim()).length < 2) return showError(NOT_A_SHEET);
   if (table.length < 2) return showError("That sheet has a header row but no people in it.");
 
-  const header = table[0].cells.map(norm);
-  const col = (name) => header.indexOf(name);
-  const iName = col("name"), iStep = col("last step"), iLink = col("link"), iDnc = col("do not contact");
-  const iPhone = col("phone"), iEmail = col("email"), iUser = col("user id"), iStatus = col("status");
-  const iStepList = col("step list");
+  // Column names are matched loosely: "E-mail Address", "email_address" and "Email address" are the same column.
+  const header = table[0].cells.map(colKey);
+  const col = (names) => header.findIndex((h) => names.includes(h));
+  const cols = (names) => header.map((h, i) => (names.includes(h) ? i : -1)).filter((i) => i >= 0);
+  const iName = col(COLS.name), iStep = col(["last step"]), iLink = col(["link"]);
+  const iPhone = col(COLS.phone), iEmail = col(COLS.email), iUser = col(COLS.userId), iStatus = col(["status"]);
+  const iStepList = col(["step list"]);
+  const optOutCols = cols(COLS.optOut), consentCols = cols(COLS.consent);
   let stepNote = "";
   if (fresh && iStepList >= 0) {
     // A sheet from the dashboard's "Download sheet" carries its startup's step list, in order.
@@ -289,53 +343,72 @@ function analyse(text, fileName, fresh = true) {
       `Its first row has: ${found}. Add a column called last_step with one of these in each row: ${STEPS.join(", ")}.`);
   }
 
-  const users = [], unreadable = [], dupes = [], noContact = [];
-  const byKey = new Map();
+  const unreadable = [], dupes = [], noContact = [], sameName = [];
+  const leftOut = new Set();                // row numbers left out of the funnel and the messages
+  const good = [];                          // rows that can be read, before deciding who is the same person
   for (const { cells: r, num } of table.slice(1)) {
     const get = (i) => (i >= 0 ? (r[i] || "").trim() : "");
-    const name = get(iName) || get(iUser), raw = get(iStep), email = get(iEmail), phone = get(iPhone), uid = get(iUser);
+    const name = get(iName) || get(iUser), raw = get(iStep), email = get(iEmail).toLowerCase(), phone = phoneKey(get(iPhone)), uid = get(iUser);
     const who = `Row ${num} (${name || "no name"})`;
     const width = r.length - [...r].reverse().findIndex((c) => c.trim() !== "");   // ignore empty cells at the end
     if (width > header.length || r.length < header.length) {
       unreadable.push(`Row ${num}: it has ${width > header.length ? width : r.length} columns but the header has ${header.length}, so I left it out rather than guess. A name with a comma in it needs quotes around it.`);
-      continue;
+      leftOut.add(num); continue;
     }
-    if (!raw) { unreadable.push(`${who}: the last step is blank.`); continue; }
+    if (!raw) { unreadable.push(`${who}: the last step is blank.`); leftOut.add(num); continue; }
     const idx = STEP_BY_KEY[norm(raw)];
-    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't in your step list, so I left it out rather than guess.`); continue; }
+    if (idx === undefined) { unreadable.push(`${who}: "${raw}" isn't in your step list, so I left it out rather than guess.`); leftOut.add(num); continue; }
+    // May this person be contacted? Every opt-out and consent column is checked; the strictest answer wins.
+    let contact = "ok", why = "";
+    const worse = (c, w) => { if (RANK[c] > RANK[contact]) { contact = c; why = w; } };
+    for (const i of optOutCols) { const v = get(i); worse(optOutValue(v), `${table[0].cells[i].trim()} says "${v}"`); }
+    for (const i of consentCols) { const v = get(i); worse(consentValue(v), v ? `${table[0].cells[i].trim()} says "${v}"` : `${table[0].cells[i].trim()} is blank`); }
+    if (OPT_OUT_STATUS.includes(norm(get(iStatus)))) worse("out", `status "${get(iStatus)}"`);
+    // The same person is anyone sharing a user ID, an email or a phone number with another row. Never a name alone.
+    const ids = [uid && "u:" + uid, email && "e:" + email, phone && "p:" + phone].filter(Boolean);
+    good.push({ num, name, raw, idx, ids, email, phone, contact, why, first: iName >= 0 ? firstName(get(iName)) : "",
+                inProgress: norm(get(iStatus)) === "in progress", link: get(iLink) });
+  }
 
-    // The same person is someone with the same email, or else the same phone, or else (with neither) the same name.
-    // A user_id column (from the dashboard's "Download sheet") identifies people directly.
-    const key = uid ? "u:" + uid : email ? "e:" + email.toLowerCase() : phone ? "p:" + phone.replace(/\D/g, "") : name ? "n:" + norm(name) : "row:" + num;
-    const seen = byKey.get(key);
-    if (seen) {
-      seen.rows.push(num);
-      if (seen.idx !== idx) seen.conflict = true;
-      if (!seen.names.has(norm(name))) { seen.names.add(norm(name)); seen.allNames.push(name || "no name"); seen.nameConflict = true; }
-      continue;
+  // Group rows that share any ID (union-find), so "email in one row, phone in another" still links up.
+  const parent = good.map((_, k) => k);
+  const find = (k) => { while (parent[k] !== k) { parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
+  const owner = new Map();
+  good.forEach((g, k) => { for (const id of g.ids) { if (owner.has(id)) parent[find(k)] = find(owner.get(id)); else owner.set(id, k); } });
+  const groups = new Map();
+  good.forEach((g, k) => { const root = find(k); if (!groups.has(root)) groups.set(root, []); groups.get(root).push(g); });
+
+  const users = [];
+  for (const rows of groups.values()) {
+    const g0 = rows[0], nums = rows.map((g) => g.num);
+    const names = [...new Set(rows.map((g) => norm(g.name)))];
+    const steps = new Set(rows.map((g) => g.idx));
+    if (rows.length > 1) {
+      const sharedEmail = rows.every((g) => g.email && g.email === g0.email), sharedPhone = rows.every((g) => g.phone && g.phone === g0.phone);
+      const shared = rows.some((g) => g.ids.some((id) => id.startsWith("u:"))) ? "the same user ID" : sharedEmail ? "the same email" : sharedPhone ? "the same phone number" : "a shared email or phone number";
+      const allNames = [...new Set(rows.map((g) => g.name || "no name"))];
+      if (names.length > 1) {
+        dupes.push(`${allNames.join(" and ")} (rows ${nums.join(", ")}): different names with ${shared}, so I left ${rows.length === 2 ? "them both" : "them all"} out and drafted no message. Check which is right, fix the sheet and upload again.`);
+        nums.forEach((n) => leftOut.add(n)); continue;
+      }
+      if (steps.size > 1) {
+        dupes.push(`${g0.name || "no name"} (rows ${nums.join(", ")}): listed with different last steps, so I left them out rather than guess. Keep one row and upload again.`);
+        nums.forEach((n) => leftOut.add(n)); continue;
+      }
+      dupes.push(`${g0.name || "no name"} (rows ${nums.join(", ")}): same person, counted once.`);
     }
-    const u = {
-      key, name, first: iName >= 0 ? firstName(get(iName)) : "", idx, rows: [num], conflict: false, names: new Set([norm(name)]),
-      inProgress: norm(get(iStatus)) === "in progress",
-      link: get(iLink), dnc: iDnc >= 0 && ["yes", "true", "1", "y"].includes(norm(r[iDnc])),
-      noContact: (iPhone >= 0 || iEmail >= 0) && !email && !phone,
-    };
-    u.allNames = [name || "no name"];
-    byKey.set(key, u); users.push(u);
+    const strictest = rows.reduce((a, g) => (RANK[g.contact] > RANK[a.contact] ? g : a), rows[0]);
+    users.push({ name: g0.name, first: g0.first, idx: g0.idx, rows: nums, hasId: g0.ids.length > 0,
+      contact: strictest.contact, why: strictest.why, inProgress: rows.some((g) => g.inProgress),
+      link: (rows.find((g) => g.link) || {}).link || "",
+      noContact: (iPhone >= 0 || iEmail >= 0) && !rows.some((g) => g.email || g.phone) });
   }
-  // Listed more than once: count once if every listing agrees; if they disagree, leave the person out rather than guess.
-  for (const u of users.filter((x) => x.rows.length > 1)) {
-    const who = `${u.name || "no name"} (rows ${u.rows.join(", ")})`;
-    const shared = u.key.startsWith("e:") ? "the same email" : u.key.startsWith("p:") ? "the same phone number" : "the same name";
-    if (u.nameConflict) {
-      dupes.push(`${u.allNames.join(" and ")} (rows ${u.rows.join(", ")}): different names with ${shared}, so I left them both out and drafted no message. Check which is right, fix the sheet and upload again.`);
-    } else {
-      dupes.push(u.conflict ? `${who}: listed with different last steps, so I left them out rather than guess. Keep one row and upload again.`
-                            : `${who}: same person, counted once.`);
-    }
-  }
-  const valid = users.filter((u) => !u.conflict && !u.nameConflict);
-  users.length = 0; users.push(...valid);
+  // People with no ID, email or phone are never merged by name. If two share a name, say so.
+  const byName = new Map();
+  for (const u of users) if (!u.hasId && u.name) { const k = norm(u.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(u); }
+  for (const list of byName.values()) if (list.length > 1)
+    sameName.push(`${list[0].name} (rows ${list.map((u) => u.rows[0]).join(", ")}): counted as ${list.length} different people, each with a message. Check whether any of them are the same person.`);
+  users.sort((a, b) => a.rows[0] - b.rows[0]);
   for (const u of users) if (u.noContact) noContact.push(`Row ${u.rows[0]} (${u.name || "no name"})`);
   if (!users.length) {
     return showError("I couldn't read any of the rows. " + [...unreadable, ...dupes].slice(0, 5).join(" ") +
@@ -350,10 +423,11 @@ function analyse(text, fileName, fresh = true) {
   const worstSteps = STEPS.filter((_, i) => lost[i] === worst && worst > 0);
 
   if (stepNote) { $("stepnote").textContent = stepNote; $("stepnote").classList.remove("hidden"); }
-  const problems = unreadable.length + dupes.filter((d) => d.includes("left them")).length;
-  $("fileinfo").textContent = `${fileName} · ${users.length} ${users.length === 1 ? "person" : "people"}` +
-    (problems ? ` · ${problems} row(s) left out, see "Rows I couldn't read" below` : "") +
-    (dupes.length ? ` · someone listed more than once, see below` : "");
+  // Every row is either counted (it belongs to someone in the funnel) or left out (and listed below).
+  const dataRows = table.length - 1, counted = users.reduce((n, u) => n + u.rows.length, 0);
+  $("fileinfo").textContent = `${fileName} · ${fmt(users.length)} ${users.length === 1 ? "person" : "people"} · ` +
+    `${fmt(dataRows)} ${dataRows === 1 ? "row" : "rows"} read: ${fmt(counted)} counted, ${fmt(leftOut.size)} left out` +
+    (leftOut.size ? `, see below` : "") + (counted + leftOut.size !== dataRows ? ". Some rows weren't accounted for: please tell us." : "");
   const fb = $("funnel").querySelector("tbody"); fb.innerHTML = "";
   STEPS.forEach((s, i) => {
     const tr = document.createElement("tr");
@@ -369,33 +443,22 @@ function analyse(text, fileName, fresh = true) {
         : `Biggest drop-off: a tie between ${worstSteps.slice(0, -1).join(", ")} and ${worstSteps[worstSteps.length - 1]}. ${worst} of ${users.length} users stopped just before each.`)
     : "No drop-off: everyone finished.";
 
-  // Stuck users, sorted by the step they are stuck at.
-  const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
-  const needsCheck = [], skipped = [], inProgress = [];
+  // Stuck users, sorted by the step they are stuck at. Drawn one page at a time; the download has everyone.
+  const needsCheck = [], skipped = [], review = [], inProgress = [];
   const markerLast = FINISH_MARKERS.includes(norm(STEPS[STEPS.length - 1]));
-  lastRows = [];
+  lastRows = []; stuckList = [];
   users.slice().sort((a, b) => a.idx - b.idx).forEach((u) => {
     if (u.idx === STEPS.length - 1) return;                 // finished
-    const stopped = STEPS[u.idx + 1];
-    if (u.inProgress) { inProgress.push(`${u.name || "(no name)"}: last step ${STEPS[u.idx]}`); return; }
-    if (u.idx === STEPS.length - 2 && markerLast) { needsCheck.push(u.name || "(no name)"); return; }
-    if (u.dnc) { skipped.push(`${u.name || "(no name)"}: stuck at ${stuckLabel(stopped)}`); return; }
+    const stopped = STEPS[u.idx + 1], who = u.name || "(no name)";
+    if (u.contact === "out") { skipped.push(`${who}: stuck at ${stuckLabel(stopped)} (${u.why})`); return; }
+    if (u.contact === "unclear") { review.push(`${who}: stuck at ${stuckLabel(stopped)}. ${u.why[0].toUpperCase() + u.why.slice(1)}, which isn't a clear yes or no.`); return; }
+    if (u.inProgress) { inProgress.push(`${who}: last step ${STEPS[u.idx]}`); return; }
+    if (u.idx === STEPS.length - 2 && markerLast) { needsCheck.push(who); return; }
     const msg = message(stopped, STEPS[u.idx], u.first, u.link);
     lastRows.push([u.name, stuckLabel(stopped), msg]);
-    const tr = document.createElement("tr");
-    cell(tr, u.name || "(no name)");
-    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = stuckLabel(stopped); st.appendChild(pill);
-    cell(tr, msg, "msg");
-    const btn = document.createElement("button"); btn.textContent = "Copy";
-    btn.onclick = () => {
-      const done = (t) => { btn.textContent = t; setTimeout(() => (btn.textContent = "Copy"), 1500); };
-      try { navigator.clipboard.writeText(msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); }
-      catch (e) { done("Press and hold the message to copy"); }
-    };
-    cell(tr, "").appendChild(btn);
-    sb.appendChild(tr);
+    stuckList.push({ name: who, at: stuckLabel(stopped), msg });
   });
-  if (!lastRows.length) { const tr = document.createElement("tr"); const td = cell(tr, "No stuck users."); td.colSpan = 4; sb.appendChild(tr); }
+  showPage(0);
 
   const others = $("others"); others.innerHTML = "";
   const block = (title, note, items) => {
@@ -404,14 +467,18 @@ function analyse(text, fileName, fresh = true) {
     const c = document.createElement("div"); c.className = "card";
     const p = document.createElement("p"); p.className = "hint"; p.style.marginTop = "0"; p.textContent = note; c.appendChild(p);
     const ul = document.createElement("ul"); ul.className = "plain";
-    items.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    // Long lists are shortened so a big sheet stays quick; the first ones show what to fix.
+    items.slice(0, LIST_MAX).forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    if (items.length > LIST_MAX) { const li = document.createElement("li"); li.textContent = `…and ${fmt(items.length - LIST_MAX)} more like these.`; ul.appendChild(li); }
     c.appendChild(ul); others.appendChild(c);
   };
   block("Needs checking", `Reached "${STEPS[STEPS.length - 2]}" but not marked "${STEPS[STEPS.length - 1]}". No message until someone confirms whether they finished.`, needsCheck);
-  block("Not contacted", "Marked do_not_contact, so no message.", skipped);
+  block("Not contacted", "Opted out in the sheet (in any of their rows), so no message.", skipped);
+  block("Check before contacting", "The sheet doesn't say clearly whether these people may be contacted, so there's no message until someone checks. They still count in the funnel.", review);
   block("In progress", "Marked in progress in the sheet: still onboarding, so no message yet.", inProgress);
   block("Rows I couldn't read", "These rows are left out of the funnel and the messages. Fix them in your sheet, or add the step to your step list, and try again. Your steps: " + STEPS.join(", ") + ".", unreadable);
   block("Listed more than once", "Each person is counted at most once. Anyone listed twice with different details is left out until you check.", dupes);
+  block("Same name, no email or phone", "These rows share a name but have no email, phone or user ID, so they're counted as different people. A name alone is never used to merge people.", sameName);
   block("No phone or email", "These people are counted and have a message, but the sheet has no phone or email for them, so you'll need another way to reach them.", noContact);
 
   $("results").classList.remove("hidden");
@@ -437,6 +504,7 @@ function runSample(ready, csv, label) {
 }
 $("sampleApp").addEventListener("click", () => runSample(READY.app, SAMPLE_APP, "Sample app (made-up people)"));
 $("sample").addEventListener("click", () => runSample(READY.gaming, SAMPLE_GAMING, "Gaming sample (made-up people)"));
+$("sampleShop").addEventListener("click", () => runSample(READY.shop, SAMPLE_SHOP, "Online store sample (made-up people)"));
 $("sampleFintech").addEventListener("click", () => runSample(READY.fintech, SAMPLE_CSV, "Fintech sample (made-up people)"));
 
 // Editing the steps redoes the results for the sheet already on screen.
@@ -450,6 +518,7 @@ function stepsChanged() {
 $("steps").addEventListener("input", () => { clearTimeout(stepsTimer); stepsTimer = setTimeout(stepsChanged, 300); });
 $("useApp").addEventListener("click", () => { showSteps(READY.app.steps); stepsChanged(); });
 $("useGaming").addEventListener("click", () => { showSteps(READY.gaming.steps); stepsChanged(); });
+$("useShop").addEventListener("click", () => { showSteps(READY.shop.steps); stepsChanged(); });
 $("useFintech").addEventListener("click", () => { showSteps(READY.fintech.steps); stepsChanged(); });
 showSteps(READY.gaming.steps);
 const drop = $("drop");
@@ -467,10 +536,37 @@ $("download").addEventListener("click", () => {
   a.download = "rescue_messages.csv"; a.click();
 });
 
+function showPage(n) {
+  const pages = Math.max(1, Math.ceil(stuckList.length / PAGE));
+  page = Math.min(Math.max(0, n), pages - 1);
+  const sb = $("stuck").querySelector("tbody"); sb.innerHTML = "";
+  for (const r of stuckList.slice(page * PAGE, page * PAGE + PAGE)) {
+    const tr = document.createElement("tr");
+    cell(tr, r.name);
+    const st = cell(tr, ""); const pill = document.createElement("span"); pill.className = "pill"; pill.textContent = r.at; st.appendChild(pill);
+    cell(tr, r.msg, "msg");
+    const btn = document.createElement("button"); btn.textContent = "Copy";
+    btn.onclick = () => {
+      const done = (t) => { btn.textContent = t; setTimeout(() => (btn.textContent = "Copy"), 1500); };
+      try { navigator.clipboard.writeText(r.msg).then(() => done("Copied"), () => done("Press and hold the message to copy")); }
+      catch (e) { done("Press and hold the message to copy"); }
+    };
+    cell(tr, "").appendChild(btn);
+    sb.appendChild(tr);
+  }
+  if (!stuckList.length) { const tr = document.createElement("tr"); const td = cell(tr, "No stuck users."); td.colSpan = 4; sb.appendChild(tr); }
+  $("pager").classList.toggle("hidden", stuckList.length <= PAGE);
+  $("pageInfo").textContent = stuckList.length ? `${fmt(page * PAGE + 1)}–${fmt(Math.min(stuckList.length, page * PAGE + PAGE))} of ${fmt(stuckList.length)}` : "";
+  $("prevPage").disabled = page === 0; $("nextPage").disabled = page >= pages - 1;
+}
+$("prevPage").addEventListener("click", () => { showPage(page - 1); $("stuck").scrollIntoView && $("stuck").scrollIntoView({ block: "start" }); });
+$("nextPage").addEventListener("click", () => { showPage(page + 1); $("stuck").scrollIntoView && $("stuck").scrollIntoView({ block: "start" }); });
+
 // "Try it with sample data" on the home page opens this page with the sample app (try.html?sample=app) already showing.
-// ?sample=gaming and ?sample=fintech still work.
+// ?sample=gaming, ?sample=shop and ?sample=fintech also work.
 if (typeof location !== "undefined" && /[?&]sample=app\b/.test(location.search)) runSample(READY.app, SAMPLE_APP, "Sample app (made-up people)");
 if (typeof location !== "undefined" && /[?&]sample=gaming\b/.test(location.search)) runSample(READY.gaming, SAMPLE_GAMING, "Gaming sample (made-up people)");
+if (typeof location !== "undefined" && /[?&]sample=shop\b/.test(location.search)) runSample(READY.shop, SAMPLE_SHOP, "Online store sample (made-up people)");
 if (typeof location !== "undefined" && /[?&]sample=fintech\b/.test(location.search)) runSample(READY.fintech, SAMPLE_CSV, "Fintech sample (made-up people)");
 </script>
 </body>

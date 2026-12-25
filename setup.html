@@ -134,7 +134,7 @@ const CODE_INIT = () => `<script src="${here("rescuer.js")}"></` + `script>
 const CODE_TRACK = `Rescuer.track(internalUserId, "STEP_NAME");`;
 const DEV_INSTRUCTIONS = () => `Onboarding Rescuer: adding the tracking snippet to our onboarding page
 
-What it does: each time a user finishes an onboarding step, it sends one small event with three things: our own internal user ID for them, the step name and the time. Nothing else. Never names, phone numbers, emails or PAN (it refuses them). The keys below can only add events; they can't read anything.
+What it does: each time a user finishes an onboarding step, it sends one small event: our own internal user ID for them, the step name, the time and a random event ID. Nothing else. Never names, phone numbers, emails or PAN (it refuses them). If sending fails, it keeps those same few things in the browser and sends them again later (even after a reload); each event is stored only once. The keys below can only add events; they can't read anything.
 
 Our own values: sign in to our Onboarding Rescuer dashboard (${here("dashboard.html")}) and look under "Your snippet settings" for the project address, public key, write key and our step list. Replace each placeholder below with ours. "Copy your snippet" on the dashboard gives this code with our values already filled in.
 
